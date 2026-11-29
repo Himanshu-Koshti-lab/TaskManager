@@ -31,9 +31,9 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 | Layer    | Technology |
 |----------|------------|
 | Frontend | React 19, Vite 8, plain CSS |
-| Backend  | Spring Boot 3.5, Spring Web, Spring Data JPA |
-| Database | H2 (in-memory by default) |
-| Docs     | springdoc-openapi (Swagger UI) |
+| Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
+| Database | H2, file-based (`./data/tododb`), so data survives restarts |
+| Docs     | springdoc-openapi 3 (Swagger UI) |
 | Build    | Maven (wrapper included) + `frontend-maven-plugin` (downloads Node 22 automatically) |
 
 ## Project structure
@@ -48,7 +48,9 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 │   ├── Todo.java              # JPA entity
 │   ├── TodoRepository.java
 │   └── TodoService.java
-├── src/main/resources/application.yaml
+├── src/main/resources/
+│   ├── application.yaml       # Production-safe defaults
+│   └── application-dev.yaml   # Dev profile: H2 console, all actuator endpoints, SQL logging
 ├── pom.xml                    # Builds frontend + backend into one jar
 ├── run.sh                     # Build (if needed) and run the production jar
 └── run-dev.sh                 # Backend + Vite dev server with hot reload
@@ -56,13 +58,13 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 
 ## Prerequisites
 
-- **Java 21+** (JDK)
+- **Java 21+** (JDK). Spring Boot 4 needs at least Java 17; this project targets 21.
 - Nothing else for a production build: the Maven wrapper (`./mvnw`) downloads Maven, and the build downloads its own Node.js.
 - For frontend development only: **Node.js 20+** and npm.
 
 ## Running in development
 
-Runs the backend on `:8080` and the Vite dev server on `:5173` with hot reload. Vite proxies `/api` to the backend.
+Runs the backend on `:8080` with the **`dev` profile**, and the Vite dev server on `:5173` with hot reload. Vite proxies `/api` to the backend.
 
 ```bash
 ./run-dev.sh
@@ -71,8 +73,8 @@ Runs the backend on `:8080` and the Vite dev server on `:5173` with hot reload. 
 Or in two terminals:
 
 ```bash
-# Terminal 1 – backend
-./mvnw spring-boot:run
+# Terminal 1 – backend (dev profile)
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 # Terminal 2 – frontend
 cd frontend
@@ -81,6 +83,15 @@ npm run dev
 ```
 
 Open http://localhost:5173.
+
+The `dev` profile (`application-dev.yaml`) turns on local tools that are **off** by default:
+
+| Tool | URL (dev profile only) |
+|------|------------------------|
+| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/tododb`, user `sa`, password `password`) |
+| All actuator endpoints | http://localhost:8080/actuator (env, beans, metrics, ...) |
+| Health with details | http://localhost:8080/actuator/health |
+| SQL logging | in the console |
 
 ## Running in production
 
@@ -113,40 +124,38 @@ java -jar target/demo-0.0.1-SNAPSHOT.jar
 
 ### 3. Production configuration
 
-The defaults in `application.yaml` are for development. Override them at startup with command-line flags or environment variables. You don't need to rebuild.
+The defaults in `application.yaml` are already safe for production:
+
+| Setting | Default |
+|---------|---------|
+| Database | File-based H2 at `./data/tododb`, relative to the directory you start the jar from. Tables are created on first start (`ddl-auto: update`), and **data persists across restarts**. |
+| Actuator | Only `/actuator/health` and `/actuator/info` are exposed. Health shows `UP`/`DOWN` without details. |
+| H2 console | Disabled |
+| SQL logging | Off |
+
+Override any setting at startup with command-line flags or environment variables. You don't need to rebuild. Common overrides:
 
 ```bash
 java -jar target/demo-0.0.1-SNAPSHOT.jar \
   --server.port=8080 \
-  --spring.h2.console.enabled=false \
-  --spring.jpa.show-sql=false \
-  --management.endpoints.web.exposure.include=health,info \
-  --management.endpoint.health.show-details=never
+  --spring.datasource.url=jdbc:h2:file:/var/lib/todo/tododb \
+  --spring.datasource.password='change-me'
 ```
 
 The same settings as environment variables (useful for Docker or systemd):
 
 ```bash
 export SERVER_PORT=8080
-export SPRING_H2_CONSOLE_ENABLED=false
-export SPRING_JPA_SHOW_SQL=false
-export MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info
-export MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=never
+export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/todo/tododb
+export SPRING_DATASOURCE_PASSWORD='change-me'
 java -jar target/demo-0.0.1-SNAPSHOT.jar
 ```
 
-> **Important for production**
-> - **Data is in-memory.** The default H2 URL is `jdbc:h2:mem:tododb` with `ddl-auto: create-drop`, so **every restart deletes all todos**. For persistent data, use a file-based H2 database (below) or add a real database driver such as PostgreSQL.
-> - **Actuator exposes every endpoint by default** (`include: '*'`), including `/actuator/env` and `/actuator/heapdump`. Limit it as shown above.
-> - **The H2 console** (`/h2-console`) is enabled by default. Turn it off in production.
-
-**Persistent storage with file-based H2** (no extra dependencies):
-
-```bash
-java -jar target/demo-0.0.1-SNAPSHOT.jar \
-  --spring.datasource.url=jdbc:h2:file:./data/tododb \
-  --spring.jpa.hibernate.ddl-auto=update
-```
+> **Notes**
+> - **Back up the `data/` directory.** It holds the whole database (`tododb.mv.db`).
+> - **The database password is fixed when the file is created.** The default is `password`. To use a different one, set `SPRING_DATASOURCE_PASSWORD` on the **first** start. After that, change it with H2's `ALTER USER`.
+> - **Use another database** (for example PostgreSQL) by adding its JDBC driver to `pom.xml` and setting `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`.
+> - **Never enable the `dev` profile on a public server.** It exposes `/actuator/env`, `/actuator/heapdump` and the H2 console.
 
 ### 4. Run as a service (optional, Linux/systemd)
 
@@ -160,10 +169,7 @@ After=network.target
 User=todo
 WorkingDirectory=/opt/todo
 ExecStart=/usr/bin/java -jar /opt/todo/demo-0.0.1-SNAPSHOT.jar \
-  --spring.h2.console.enabled=false \
-  --management.endpoints.web.exposure.include=health,info \
-  --spring.datasource.url=jdbc:h2:file:/opt/todo/data/tododb \
-  --spring.jpa.hibernate.ddl-auto=update
+  --spring.datasource.url=jdbc:h2:file:/opt/todo/data/tododb
 Restart=on-failure
 
 [Install]

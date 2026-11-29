@@ -10,6 +10,9 @@ frontend/dist/
 # Vite build output (generated into Spring Boot static resources)
 src/main/resources/static/
 
+# Local H2 database files (jdbc:h2:file:./data/tododb)
+data/
+
 # IDE / OS
 .idea/
 *.iml

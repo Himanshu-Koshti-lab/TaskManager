@@ -318,7 +318,7 @@ function App() {
 
       {/* ── FOOTER ── */}
       <footer className="dash-footer">
-        <p>Built with React 19 · Vite · Spring Boot 3</p>
+        <p>Built with React 19 · Vite · Spring Boot 4</p>
         <div className="footer-links">
           <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">API Docs</a>
           <a href="/h2-console"      target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">Database</a>
