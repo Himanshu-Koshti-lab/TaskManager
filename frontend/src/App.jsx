@@ -129,7 +129,11 @@ function App() {
 
   const startEditing  = (todo) => { setEditingTodo(todo.id); setEditForm({ title: todo.title, description: todo.description ?? '' }) }
   const cancelEditing = ()     => { setEditingTodo(null); setEditForm({ title: '', description: '' }) }
-  const saveEdit      = ()     => { if (editForm.title.trim()) updateTodo(editingTodo, editForm) }
+  const saveEdit      = ()     => {
+    if (!editForm.title.trim()) return
+    const current = todos.find(t => t.id === editingTodo)
+    updateTodo(editingTodo, { ...editForm, completed: current?.completed ?? false })
+  }
 
   const handleSearch = (e) => { setSearchTerm(e.target.value); searchTodos(e.target.value) }
 
