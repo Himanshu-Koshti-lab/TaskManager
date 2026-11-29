@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import './App.css'
+import ConfirmModal from './ConfirmModal'
 
 const API_BASE = '/api'
 
@@ -13,6 +14,7 @@ function App() {
   const [filter, setFilter] = useState('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [stats, setStats] = useState({ total: 0, completed: 0, pending: 0 })
+  const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, confirmLabel, onConfirm }
 
   useEffect(() => { loadTodos(); loadStats() }, [])
 
@@ -91,7 +93,6 @@ function App() {
   }, [loadStats])
 
   const deleteTodo = useCallback(async (id) => {
-    if (!confirm('Delete this todo?')) return
     try {
       const res = await fetch(`${API_BASE}/todos/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Failed to delete todo')
@@ -102,7 +103,6 @@ function App() {
   }, [loadStats])
 
   const deleteCompletedTodos = useCallback(async () => {
-    if (!confirm('Delete all completed todos?')) return
     try {
       const res = await fetch(`${API_BASE}/todos/completed`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Failed to delete completed todos')
@@ -134,6 +134,20 @@ function App() {
     const current = todos.find(t => t.id === editingTodo)
     updateTodo(editingTodo, { ...editForm, completed: current?.completed ?? false })
   }
+
+  const requestDeleteTodo = (todo) => setConfirmDialog({
+    title: 'Delete task?',
+    message: <>“<strong>{todo.title}</strong>” will be permanently deleted.</>,
+    confirmLabel: 'Delete',
+    onConfirm: async () => { await deleteTodo(todo.id); setConfirmDialog(null) },
+  })
+
+  const requestClearCompleted = () => setConfirmDialog({
+    title: 'Clear completed tasks?',
+    message: `${stats.completed} completed task${stats.completed !== 1 ? 's' : ''} will be permanently deleted.`,
+    confirmLabel: 'Clear done',
+    onConfirm: async () => { await deleteCompletedTodos(); setConfirmDialog(null) },
+  })
 
   const handleSearch = (e) => { setSearchTerm(e.target.value); searchTodos(e.target.value) }
 
@@ -232,7 +246,7 @@ function App() {
             </button>
           </div>
           {stats.completed > 0 && (
-            <button className="btn btn-danger btn-sm" onClick={deleteCompletedTodos}>
+            <button className="btn btn-danger btn-sm" onClick={requestClearCompleted}>
               Clear done
             </button>
           )}
@@ -306,7 +320,7 @@ function App() {
                   </div>
                   <div className="todo-actions">
                     <button className="btn btn-warning btn-icon btn-sm" title="Edit"   onClick={() => startEditing(todo)}>✏️</button>
-                    <button className="btn btn-danger  btn-icon btn-sm" title="Delete" onClick={() => deleteTodo(todo.id)}>🗑️</button>
+                    <button className="btn btn-danger  btn-icon btn-sm" title="Delete" onClick={() => requestDeleteTodo(todo)}>🗑️</button>
                   </div>
                 </>
               )}
@@ -325,6 +339,13 @@ function App() {
           <a href="/actuator"        target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">Actuator</a>
         </div>
       </footer>
+
+      {confirmDialog && (
+        <ConfirmModal
+          {...confirmDialog}
+          onCancel={() => setConfirmDialog(null)}
+        />
+      )}
 
     </div>
   )

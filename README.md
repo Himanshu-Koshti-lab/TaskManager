@@ -12,6 +12,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 - Live stats: total, pending, and done counts
 - Filter by **All / Pending / Done** and search by title (case-insensitive)
 - Clear all completed tasks in one click
+- Deletes are confirmed in an in-app modal (keyboard accessible, with Escape to cancel) instead of a browser `confirm()` popup
 - REST API documented with **Swagger UI** (OpenAPI 3)
 - Health and metrics via **Spring Boot Actuator**
 - Responsive layout for mobile
@@ -21,6 +22,10 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 | Desktop | Mobile |
 |---|---|
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Mobile](docs/screenshots/mobile.png) |
+
+**Delete confirmation:**
+
+![Delete confirmation modal](docs/screenshots/delete-modal.png)
 
 **API docs (Swagger UI):**
 
@@ -42,6 +47,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 .
 ├── frontend/                  # React + Vite app
 │   ├── src/App.jsx            # Dashboard UI
+│   ├── src/ConfirmModal.jsx   # Delete confirmation dialog
 │   └── vite.config.js         # Builds into ../src/main/resources/static, proxies /api in dev
 ├── src/main/java/com/example/demo/
 │   ├── Controller.java        # REST endpoints under /api
