@@ -27,7 +27,7 @@ trap cleanup SIGINT
 echo "Starting Backend (Spring Boot)..."
 echo "=================================="
 cd "$SCRIPT_DIR"
-./mvnw spring-boot:run &
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev &
 BACKEND_PID=$!
 
 echo ""

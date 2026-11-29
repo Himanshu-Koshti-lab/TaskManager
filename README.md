@@ -1,0 +1,231 @@
+# Todo Application
+
+A full-stack **Todo dashboard** built with **React 19 + Vite** on the frontend and **Spring Boot 3 (Java 21)** on the backend.
+The React app is compiled into the Spring Boot jar, so production is a **single executable jar** that serves both the UI and the REST API on one port.
+
+![Todo Dashboard](docs/screenshots/dashboard.png)
+
+## Features
+
+- Create, edit, and delete tasks with an optional description
+- Mark tasks done / pending with a checkbox
+- Live stats: total, pending, and done counts
+- Filter by **All / Pending / Done** and search by title (case-insensitive)
+- Clear all completed tasks in one click
+- Deletes are confirmed in an in-app modal (keyboard accessible, with Escape to cancel) instead of a browser `confirm()` popup
+- REST API documented with **Swagger UI** (OpenAPI 3)
+- Health and metrics via **Spring Boot Actuator**
+- Responsive layout for mobile
+
+## Screenshots
+
+| Desktop | Mobile |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Mobile](docs/screenshots/mobile.png) |
+
+**Delete confirmation:**
+
+![Delete confirmation modal](docs/screenshots/delete-modal.png)
+
+**API docs (Swagger UI):**
+
+![Swagger UI](docs/screenshots/swagger-ui.png)
+
+## Tech stack
+
+| Layer    | Technology |
+|----------|------------|
+| Frontend | React 19, Vite 8, plain CSS |
+| Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
+| Database | H2, file-based (`./data/tododb`), so data survives restarts |
+| Docs     | springdoc-openapi 3 (Swagger UI) |
+| Build    | Maven (wrapper included) + `frontend-maven-plugin` (downloads Node 22 automatically) |
+
+## Project structure
+
+```
+.
+├── frontend/                  # React + Vite app
+│   ├── src/App.jsx            # Dashboard UI
+│   ├── src/ConfirmModal.jsx   # Delete confirmation dialog
+│   └── vite.config.js         # Builds into ../src/main/resources/static, proxies /api in dev
+├── src/main/java/com/example/demo/
+│   ├── Controller.java        # REST endpoints under /api
+│   ├── Todo.java              # JPA entity
+│   ├── TodoRepository.java
+│   └── TodoService.java
+├── src/main/resources/
+│   ├── application.yaml       # Production-safe defaults
+│   └── application-dev.yaml   # Dev profile: H2 console, all actuator endpoints, SQL logging
+├── pom.xml                    # Builds frontend + backend into one jar
+├── run.sh                     # Build (if needed) and run the production jar
+└── run-dev.sh                 # Backend + Vite dev server with hot reload
+```
+
+## Prerequisites
+
+- **Java 21+** (JDK). Spring Boot 4 needs at least Java 17; this project targets 21.
+- Nothing else for a production build: the Maven wrapper (`./mvnw`) downloads Maven, and the build downloads its own Node.js.
+- For frontend development only: **Node.js 20+** and npm.
+
+## Running in development
+
+Runs the backend on `:8080` with the **`dev` profile**, and the Vite dev server on `:5173` with hot reload. Vite proxies `/api` to the backend.
+
+```bash
+./run-dev.sh
+```
+
+Or in two terminals:
+
+```bash
+# Terminal 1 – backend (dev profile)
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+
+# Terminal 2 – frontend
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+The `dev` profile (`application-dev.yaml`) turns on local tools that are **off** by default:
+
+| Tool | URL (dev profile only) |
+|------|------------------------|
+| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/tododb`, user `sa`, password `password`) |
+| All actuator endpoints | http://localhost:8080/actuator (env, beans, metrics, ...) |
+| Health with details | http://localhost:8080/actuator/health |
+| SQL logging | in the console |
+
+## Running in production
+
+In production the frontend and backend ship together as **one jar**. The Maven build runs `npm install` and `npm run build`; Vite writes the static files into `src/main/resources/static/`, and Spring Boot serves them at `/`.
+
+### 1. Build
+
+```bash
+./mvnw clean package
+# or skip tests:
+./mvnw clean package -DskipTests
+```
+
+This produces `target/demo-0.0.1-SNAPSHOT.jar`, which contains the backend **and** the built frontend.
+
+### 2. Run
+
+```bash
+java -jar target/demo-0.0.1-SNAPSHOT.jar
+# or
+./run.sh        # builds the jar first if it doesn't exist
+```
+
+| URL | What |
+|-----|------|
+| http://localhost:8080/ | Frontend (React app) |
+| http://localhost:8080/api/todos | REST API |
+| http://localhost:8080/swagger-ui.html | API docs |
+| http://localhost:8080/actuator/health | Health check |
+
+### 3. Production configuration
+
+The defaults in `application.yaml` are already safe for production:
+
+| Setting | Default |
+|---------|---------|
+| Database | File-based H2 at `./data/tododb`, relative to the directory you start the jar from. Tables are created on first start (`ddl-auto: update`), and **data persists across restarts**. |
+| Actuator | Only `/actuator/health` and `/actuator/info` are exposed. Health shows `UP`/`DOWN` without details. |
+| H2 console | Disabled |
+| SQL logging | Off |
+
+Override any setting at startup with command-line flags or environment variables. You don't need to rebuild. Common overrides:
+
+```bash
+java -jar target/demo-0.0.1-SNAPSHOT.jar \
+  --server.port=8080 \
+  --spring.datasource.url=jdbc:h2:file:/var/lib/todo/tododb \
+  --spring.datasource.password='change-me'
+```
+
+The same settings as environment variables (useful for Docker or systemd):
+
+```bash
+export SERVER_PORT=8080
+export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/todo/tododb
+export SPRING_DATASOURCE_PASSWORD='change-me'
+java -jar target/demo-0.0.1-SNAPSHOT.jar
+```
+
+> **Notes**
+> - **Back up the `data/` directory.** It holds the whole database (`tododb.mv.db`).
+> - **The database password is fixed when the file is created.** The default is `password`. To use a different one, set `SPRING_DATASOURCE_PASSWORD` on the **first** start. After that, change it with H2's `ALTER USER`.
+> - **Use another database** (for example PostgreSQL) by adding its JDBC driver to `pom.xml` and setting `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`.
+> - **Never enable the `dev` profile on a public server.** It exposes `/actuator/env`, `/actuator/heapdump` and the H2 console.
+
+### 4. Run as a service (optional, Linux/systemd)
+
+```ini
+# /etc/systemd/system/todo.service
+[Unit]
+Description=Todo Application
+After=network.target
+
+[Service]
+User=todo
+WorkingDirectory=/opt/todo
+ExecStart=/usr/bin/java -jar /opt/todo/demo-0.0.1-SNAPSHOT.jar \
+  --spring.datasource.url=jdbc:h2:file:/opt/todo/data/tododb
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now todo
+```
+
+### Deploying the frontend separately (optional)
+
+The recommended setup is the single jar. To host the frontend on its own (for example on Nginx or a CDN):
+
+```bash
+cd frontend
+npm ci
+npm run build        # output goes to ../src/main/resources/static
+```
+
+Serve that folder, and reverse-proxy `/api` to the backend, because the frontend calls the relative path `/api`. Example Nginx config:
+
+```nginx
+location /api/ { proxy_pass http://localhost:8080; }
+location /      { root /var/www/todo; try_files $uri /index.html; }
+```
+
+## API reference
+
+All endpoints are under `/api`. Full interactive docs are at `/swagger-ui.html`.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET    | `/api/todos` | List all todos |
+| GET    | `/api/todos/{id}` | Get a todo by ID |
+| GET    | `/api/todos/status/{completed}` | Filter by status (`true` / `false`) |
+| GET    | `/api/todos/search?title=…` | Search by title |
+| GET    | `/api/todos/stats` | `{ total, completed, pending }` |
+| POST   | `/api/todos` | Create `{ "title": "...", "description": "..." }` |
+| PUT    | `/api/todos/{id}` | Update title, description, and completed |
+| PATCH  | `/api/todos/{id}/toggle` | Toggle completed |
+| DELETE | `/api/todos/{id}` | Delete a todo |
+| DELETE | `/api/todos/completed` | Delete all completed todos |
+| GET    | `/api/health` | Simple health check |
+
+Example:
+
+```bash
+curl -X POST http://localhost:8080/api/todos \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Write README","description":"Add screenshots"}'
+```

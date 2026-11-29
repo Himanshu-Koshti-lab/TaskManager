@@ -1,0 +1,24 @@
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Frontend (installed by frontend-maven-plugin / npm)
+frontend/node/
+frontend/node_modules/
+frontend/dist/
+
+# Vite build output (generated into Spring Boot static resources)
+src/main/resources/static/
+
+# Local H2 database files (jdbc:h2:file:./data/tododb)
+data/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Logs / env
+*.log
+.env
