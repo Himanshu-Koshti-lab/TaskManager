@@ -9,7 +9,7 @@ echo "=========================================="
 echo ""
 
 # Check if JAR file exists
-JAR_FILE="target/demo-0.0.1-SNAPSHOT.jar"
+JAR_FILE="target/taskmanager-0.0.1-SNAPSHOT.jar"
 
 if [ ! -f "$JAR_FILE" ]; then
     echo "❌ JAR file not found at $JAR_FILE"

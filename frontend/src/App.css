@@ -59,7 +59,7 @@ kbd {
 /* head: banner left, update time + refresh right */
 .dash-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 10px; }
 .banner { display: flex; align-items: flex-end; gap: 20px; }
-.banner pre { margin: 0; line-height: 1.15; font-size: 13px; }
+.banner pre { margin: 0; line-height: 1.15; font-size: 13px; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 .banner span { font-size: 12px; padding-bottom: 2px; }
 
 .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 12px; flex-wrap: wrap; }

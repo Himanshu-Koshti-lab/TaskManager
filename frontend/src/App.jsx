@@ -4,13 +4,14 @@ import ConfirmModal from './ConfirmModal'
 
 const API_BASE = '/api'
 
-// figlet "Todo"
+// figlet "TaskManager"
 const BANNER = [
-  ' _____         _',
-  '|_   _|__   __| | ___',
-  '  | |/ _ \\ / _` |/ _ \\',
-  '  | | (_) | (_| | (_) |',
-  '  |_|\\___/ \\__,_|\\___/',
+  ' _____         _    __  __',
+  '|_   _|_ _ ___| | _|  \\/  | __ _ _ __   __ _  __ _  ___ _ __',
+  "  | |/ _` / __| |/ / |\\/| |/ _` | '_ \\ / _` |/ _` |/ _ \\ '__|",
+  '  | | (_| \\__ \\   <| |  | | (_| | | | | (_| | (_| |  __/ |',
+  '  |_|\\__,_|___/_|\\_\\_|  |_|\\__,_|_| |_|\\__,_|\\__, |\\___|_|',
+  '                                             |___/',
 ].join('\n')
 
 /** Text progress bar such as ████░░░░░░. */
@@ -217,7 +218,7 @@ function App() {
       {/* ── BREADCRUMB BAR ── */}
       <nav className="tabbar">
         <span className="crumbs" aria-label="Where you are">
-          <span className="green">todo</span>
+          <span className="green">taskmanager</span>
           <span className="dim"> › </span>
           <span>tasks</span>
           <span className="dim"> › </span>
@@ -408,7 +409,7 @@ function App() {
 
       {/* ── STATUS BAR ── */}
       <footer className="statusbar">
-        <span className="seg seg-name">TODO</span>
+        <span className="seg seg-name">TASKMANAGER</span>
         <span className="seg">total <b className="cyan">{stats.total}</b></span>
         <span className="seg">pending <b className="yellow">{stats.pending}</b></span>
         <span className="seg">done <b className="green">{stats.completed}</b> <span className="green">{bar(stats.completed, stats.total, 10)}</span></span>
