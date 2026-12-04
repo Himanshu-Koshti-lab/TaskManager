@@ -3,7 +3,7 @@
 # see application-dev.yaml.
 spring:
   application:
-    name: demo
+    name: taskmanager
   datasource:
     # File-based H2: data survives restarts. Override with
     # SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD (env) or --spring.datasource.*

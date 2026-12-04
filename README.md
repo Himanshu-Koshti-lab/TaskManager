@@ -1,9 +1,11 @@
-# Todo Application
+# TaskManager
 
-A full-stack **Todo dashboard** built with **React 19 + Vite** on the frontend and **Spring Boot 4 (Java 21)** on the backend, with a terminal-style UI that matches [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
+A full-stack **task manager** built with **React 19 + Vite** on the frontend and **Spring Boot 4 (Java 21)** on the backend, with a terminal-style UI that matches [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
+
+The project was called **Todo Application** before. The REST API (`/api/todos`) and the H2 database file (`tododb`) keep their original names, so existing clients and data keep working.
 The React app is compiled into the Spring Boot jar, so production is a **single executable jar** that serves both the UI and the REST API on one port.
 
-![Todo Dashboard](docs/screenshots/dashboard.png)
+![TaskManager dashboard](docs/screenshots/dashboard.png)
 
 ## Features
 
@@ -113,12 +115,12 @@ In production the frontend and backend ship together as **one jar**. The Maven b
 ./mvnw clean package -DskipTests
 ```
 
-This produces `target/demo-0.0.1-SNAPSHOT.jar`, which contains the backend **and** the built frontend.
+This produces `target/taskmanager-0.0.1-SNAPSHOT.jar`, which contains the backend **and** the built frontend.
 
 ### 2. Run
 
 ```bash
-java -jar target/demo-0.0.1-SNAPSHOT.jar
+java -jar target/taskmanager-0.0.1-SNAPSHOT.jar
 # or
 ./run.sh        # builds the jar first if it doesn't exist
 ```
@@ -144,9 +146,9 @@ The defaults in `application.yaml` are already safe for production:
 Override any setting at startup with command-line flags or environment variables. You don't need to rebuild. Common overrides:
 
 ```bash
-java -jar target/demo-0.0.1-SNAPSHOT.jar \
+java -jar target/taskmanager-0.0.1-SNAPSHOT.jar \
   --server.port=8080 \
-  --spring.datasource.url=jdbc:h2:file:/var/lib/todo/tododb \
+  --spring.datasource.url=jdbc:h2:file:/var/lib/taskmanager/tododb \
   --spring.datasource.password='change-me'
 ```
 
@@ -154,9 +156,9 @@ The same settings as environment variables (useful for Docker or systemd):
 
 ```bash
 export SERVER_PORT=8080
-export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/todo/tododb
+export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/taskmanager/tododb
 export SPRING_DATASOURCE_PASSWORD='change-me'
-java -jar target/demo-0.0.1-SNAPSHOT.jar
+java -jar target/taskmanager-0.0.1-SNAPSHOT.jar
 ```
 
 > **Notes**
@@ -168,16 +170,16 @@ java -jar target/demo-0.0.1-SNAPSHOT.jar
 ### 4. Run as a service (optional, Linux/systemd)
 
 ```ini
-# /etc/systemd/system/todo.service
+# /etc/systemd/system/taskmanager.service
 [Unit]
-Description=Todo Application
+Description=TaskManager
 After=network.target
 
 [Service]
-User=todo
-WorkingDirectory=/opt/todo
-ExecStart=/usr/bin/java -jar /opt/todo/demo-0.0.1-SNAPSHOT.jar \
-  --spring.datasource.url=jdbc:h2:file:/opt/todo/data/tododb
+User=taskmanager
+WorkingDirectory=/opt/taskmanager
+ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-0.0.1-SNAPSHOT.jar \
+  --spring.datasource.url=jdbc:h2:file:/opt/taskmanager/data/tododb
 Restart=on-failure
 
 [Install]
@@ -186,7 +188,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now todo
+sudo systemctl enable --now taskmanager
 ```
 
 ### Deploying the frontend separately (optional)
@@ -203,7 +205,7 @@ Serve that folder, and reverse-proxy `/api` to the backend, because the frontend
 
 ```nginx
 location /api/ { proxy_pass http://localhost:8080; }
-location /      { root /var/www/todo; try_files $uri /index.html; }
+location /      { root /var/www/taskmanager; try_files $uri /index.html; }
 ```
 
 ## API reference
