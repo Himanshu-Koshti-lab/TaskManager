@@ -414,8 +414,6 @@ function App() {
         <span className="seg">done <b className="green">{stats.completed}</b> <span className="green">{bar(stats.completed, stats.total, 10)}</span></span>
         <span className="seg links">
           <a href="/swagger-ui.html" target="_blank" rel="noreferrer">api docs</a>
-          <a href="/h2-console" target="_blank" rel="noreferrer">db</a>
-          <a href="/actuator" target="_blank" rel="noreferrer">actuator</a>
         </span>
         {online === false
           ? <span className="seg red right">● disconnected</span>
