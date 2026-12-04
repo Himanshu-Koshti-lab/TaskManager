@@ -1,8 +1,39 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import './App.css'
 import ConfirmModal from './ConfirmModal'
 
 const API_BASE = '/api'
+
+// figlet "Todo"
+const BANNER = [
+  ' _____         _',
+  '|_   _|__   __| | ___',
+  '  | |/ _ \\ / _` |/ _ \\',
+  '  | | (_) | (_| | (_) |',
+  '  |_|\\___/ \\__,_|\\___/',
+].join('\n')
+
+/** Text progress bar such as ████░░░░░░. */
+function bar(value, max, width = 10) {
+  const filled = max > 0 ? Math.round((value / max) * width) : 0
+  return '█'.repeat(filled) + '░'.repeat(width - filled)
+}
+
+const time = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const date = (s) => new Date(s).toLocaleDateString()
+
+/** A boxed pane with its title set into the top border, like PGaas. */
+function Pane({ title, extra, className = '', children }) {
+  return (
+    <section className={`pane ${className}`}>
+      <div className="pane-title">
+        <span>{title}</span>
+        {extra != null && <span className="pane-extra">{extra}</span>}
+      </div>
+      {children}
+    </section>
+  )
+}
 
 function App() {
   const [todos, setTodos] = useState([])
@@ -15,8 +46,10 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('')
   const [stats, setStats] = useState({ total: 0, completed: 0, pending: 0 })
   const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, confirmLabel, onConfirm }
-
-  useEffect(() => { loadTodos(); loadStats() }, [])
+  const [updatedAt, setUpdatedAt] = useState(null)
+  const [online, setOnline] = useState(null) // null = connecting, true / false after the first call
+  const titleRef = useRef(null)
+  const searchRef = useRef(null)
 
   const loadTodos = useCallback(async () => {
     setLoading(true)
@@ -24,8 +57,11 @@ function App() {
       const res = await fetch(`${API_BASE}/todos`)
       if (!res.ok) throw new Error('Failed to load todos')
       setTodos(await res.json())
+      setUpdatedAt(new Date())
+      setOnline(true)
       setError(null)
     } catch (e) {
+      setOnline(false)
       setError(e.message)
     } finally {
       setLoading(false)
@@ -38,6 +74,10 @@ function App() {
       if (res.ok) setStats(await res.json())
     } catch (e) { console.error(e) }
   }, [])
+
+  useEffect(() => { loadTodos(); loadStats() }, [loadTodos, loadStats])
+
+  const refresh = () => { setSearchTerm(''); loadTodos(); loadStats() }
 
   const createTodo = useCallback(async () => {
     if (!newTodo.title.trim()) return
@@ -136,208 +176,252 @@ function App() {
   }
 
   const requestDeleteTodo = (todo) => setConfirmDialog({
-    title: 'Delete task?',
+    title: 'rm task?',
     message: <>“<strong>{todo.title}</strong>” will be permanently deleted.</>,
-    confirmLabel: 'Delete',
+    confirmLabel: 'delete',
     onConfirm: async () => { await deleteTodo(todo.id); setConfirmDialog(null) },
   })
 
   const requestClearCompleted = () => setConfirmDialog({
-    title: 'Clear completed tasks?',
+    title: 'clear completed tasks?',
     message: `${stats.completed} completed task${stats.completed !== 1 ? 's' : ''} will be permanently deleted.`,
-    confirmLabel: 'Clear done',
+    confirmLabel: 'clear done',
     onConfirm: async () => { await deleteCompletedTodos(); setConfirmDialog(null) },
   })
 
   const handleSearch = (e) => { setSearchTerm(e.target.value); searchTodos(e.target.value) }
 
+  // Keyboard: "/" focuses search, "n" focuses the new-task title. Ignored while typing or in a dialog.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (confirmDialog || e.ctrlKey || e.metaKey || e.altKey) return
+      const tag = e.target.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus() }
+      else if (e.key === 'n') { e.preventDefault(); titleRef.current?.focus() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmDialog])
+
+  const filters = [
+    ['all', 'all', stats.total],
+    ['pending', 'pending', stats.pending],
+    ['completed', 'done', stats.completed],
+  ]
+  const pct = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0
+
   return (
-    <div className="dashboard">
+    <div className="window">
 
-      {/* ── HEADER ── */}
-      <header className="dash-header">
-        <div className="dash-title-block">
-          <span className="dash-title">📝 Todo Dashboard</span>
-          <span className="dash-subtitle">Full-stack CRUD · React 19 + Spring Boot</span>
-        </div>
-        <span className="dash-badge">Full-Stack</span>
-      </header>
+      {/* ── BREADCRUMB BAR ── */}
+      <nav className="tabbar">
+        <span className="crumbs" aria-label="Where you are">
+          <span className="green">todo</span>
+          <span className="dim"> › </span>
+          <span>tasks</span>
+          <span className="dim"> › </span>
+          <span className="cyan">{filters.find(f => f[0] === filter)[1]}</span>
+          {searchTerm && <><span className="dim"> › </span><span className="yellow">/{searchTerm}</span></>}
+        </span>
+        <span className="keys dim"><kbd>n</kbd> new · <kbd>/</kbd> search · <kbd>esc</kbd> cancel</span>
+      </nav>
 
-      {/* ── ERROR ── */}
-      {error && (
-        <div className="error-banner">
-          <span>⚠ {error}</span>
-          <button className="btn btn-danger btn-sm" onClick={() => setError(null)}>Dismiss</button>
-        </div>
-      )}
+      <main className="panel">
+        <div className="tab-body">
 
-      {/* ── STATS ── */}
-      <div className="stats-row">
-        <div className="stat-card">
-          <span className="stat-value total">{stats.total}</span>
-          <span className="stat-label">Total</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-value pending">{stats.pending}</span>
-          <span className="stat-label">Pending</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-value done">{stats.completed}</span>
-          <span className="stat-label">Done</span>
-        </div>
-      </div>
-
-      {/* ── ADD TODO ── */}
-      <div className="panel">
-        <div className="panel-header">
-          <span className="panel-title">New Task</span>
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="todo-title">Title</label>
-          <input
-            id="todo-title"
-            type="text"
-            className="form-input"
-            placeholder="What needs to be done?"
-            value={newTodo.title}
-            onChange={e => setNewTodo(prev => ({ ...prev, title: e.target.value }))}
-            onKeyDown={e => e.key === 'Enter' && createTodo()}
-          />
-        </div>
-        <div className="form-group">
-          <label className="form-label" htmlFor="todo-desc">Description <span style={{color:'var(--text-3)',fontWeight:400}}>(optional)</span></label>
-          <textarea
-            id="todo-desc"
-            className="form-textarea"
-            placeholder="Add a description..."
-            value={newTodo.description}
-            onChange={e => setNewTodo(prev => ({ ...prev, description: e.target.value }))}
-          />
-        </div>
-        <button
-          className="btn btn-primary"
-          onClick={createTodo}
-          disabled={loading || !newTodo.title.trim()}
-        >
-          {loading ? 'Adding…' : '+ Add Task'}
-        </button>
-      </div>
-
-      {/* ── SEARCH + FILTER ── */}
-      <div className="panel">
-        <div className="toolbar">
-          <input
-            type="text"
-            className="form-input"
-            placeholder="🔍  Search tasks…"
-            value={searchTerm}
-            onChange={handleSearch}
-            style={{ flex: 1 }}
-          />
-          <div className="filter-tabs">
-            <button className={`filter-tab ${filter === 'all'       ? 'active' : ''}`} onClick={() => setFilter('all')}>
-              All&nbsp;<span style={{opacity:0.6}}>({stats.total})</span>
-            </button>
-            <button className={`filter-tab ${filter === 'pending'   ? 'active' : ''}`} onClick={() => setFilter('pending')}>
-              Pending&nbsp;<span style={{opacity:0.6}}>({stats.pending})</span>
-            </button>
-            <button className={`filter-tab ${filter === 'completed' ? 'active' : ''}`} onClick={() => setFilter('completed')}>
-              Done&nbsp;<span style={{opacity:0.6}}>({stats.completed})</span>
-            </button>
+          {/* ── HEAD: banner + refresh ── */}
+          <div className="dash-head">
+            <div className="banner">
+              <pre className="green">{BANNER}</pre>
+              <span className="dim">tasks, from the terminal</span>
+            </div>
+            <div className="toolbar">
+              <span className="dim">updated {updatedAt ? time(updatedAt) : '—'}</span>
+              <button onClick={refresh} disabled={loading}>↻ refresh</button>
+            </div>
           </div>
-          {stats.completed > 0 && (
-            <button className="btn btn-danger btn-sm" onClick={requestClearCompleted}>
-              Clear done
-            </button>
+
+          {/* ── ERROR ── */}
+          {error && (
+            <div className="error-line" role="alert">
+              <span><span className="red bold">error:</span> {error}</span>
+              <button className="act act-red" onClick={() => setError(null)}>dismiss</button>
+            </div>
           )}
-        </div>
-      </div>
 
-      {/* ── TODO LIST ── */}
-      <div className="panel">
-        <div className="panel-header">
-          <span className="panel-title">Tasks</span>
-          <span style={{fontSize:'12px',color:'var(--text-3)'}}>{filteredTodos.length} item{filteredTodos.length !== 1 ? 's' : ''}</span>
-        </div>
+          <div className="dash-split">
 
-        {loading && todos.length === 0 && (
-          <div className="loading-row">Loading tasks…</div>
-        )}
+            {/* ── LEFT: stats + new task ── */}
+            <div className="side">
+              <Pane title="stats" extra={`${pct}% done`}>
+                <dl className="facts">
+                  <div><dt>total</dt><dd className="cyan">{stats.total}</dd></div>
+                  <div><dt>pending</dt><dd className="yellow">{stats.pending}</dd></div>
+                  <div><dt>done</dt><dd className="green">{stats.completed}</dd></div>
+                </dl>
+                <div className="progress"><span className="green">{bar(stats.completed, stats.total, 20)}</span> <span className="dim">{stats.completed}/{stats.total}</span></div>
+              </Pane>
 
-        {filteredTodos.length === 0 && !loading && (
-          <div className="empty-state">
-            <div className="empty-icon">✓</div>
-            <p>
-              {filter === 'all'       ? 'No tasks yet — add one above!' :
-               filter === 'pending'   ? 'No pending tasks!' :
-                                        'No completed tasks yet.'}
-            </p>
-          </div>
-        )}
-
-        <div className="todo-list">
-          {filteredTodos.map(todo => (
-            <div key={todo.id} className={`todo-item ${todo.completed ? 'is-completed' : ''}`}>
-
-              {editingTodo === todo.id ? (
-                /* ── EDIT MODE ── */
-                <div className="edit-form">
+              <Pane title="new task">
+                <form className="term-form" onSubmit={e => { e.preventDefault(); createTodo() }}>
+                  <label className="prompt" htmlFor="todo-title">
+                    <span className="green">$</span> <span className="dim">title</span>
+                  </label>
                   <input
+                    id="todo-title"
+                    ref={titleRef}
                     type="text"
-                    className="form-input"
-                    value={editForm.title}
-                    onChange={e => setEditForm(prev => ({ ...prev, title: e.target.value }))}
-                    onKeyDown={e => e.key === 'Enter' && saveEdit()}
-                    autoFocus
+                    className="term-input"
+                    placeholder="what needs to be done?"
+                    autoComplete="off"
+                    value={newTodo.title}
+                    onChange={e => setNewTodo(prev => ({ ...prev, title: e.target.value }))}
                   />
+                  <label className="prompt" htmlFor="todo-desc">
+                    <span className="green">$</span> <span className="dim">description (optional)</span>
+                  </label>
                   <textarea
-                    className="form-textarea"
-                    value={editForm.description}
-                    onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
-                    placeholder="Description (optional)"
+                    id="todo-desc"
+                    className="term-input"
+                    placeholder="add a description…"
+                    value={newTodo.description}
+                    onChange={e => setNewTodo(prev => ({ ...prev, description: e.target.value }))}
                   />
-                  <div className="edit-actions">
-                    <button className="btn btn-success btn-sm" onClick={saveEdit}>Save</button>
-                    <button className="btn btn-ghost   btn-sm" onClick={cancelEditing}>Cancel</button>
+                  <div className="card-actions">
+                    <button type="submit" className="act act-solid" disabled={loading || !newTodo.title.trim()}>
+                      {loading ? 'adding…' : '+ add task'}
+                    </button>
                   </div>
-                </div>
-              ) : (
-                /* ── VIEW MODE ── */
-                <>
+                </form>
+              </Pane>
+            </div>
+
+            {/* ── RIGHT: search, filters, list ── */}
+            <Pane title="tasks" extra={`${filteredTodos.length} item${filteredTodos.length !== 1 ? 's' : ''}`} className="tasks-pane">
+              <div className="toolbar">
+                <label className="search">
+                  <span className="green">/</span>
                   <input
-                    type="checkbox"
-                    className="todo-checkbox"
-                    checked={todo.completed}
-                    onChange={() => toggleTodo(todo.id)}
+                    ref={searchRef}
+                    type="text"
+                    className="term-input"
+                    placeholder="search tasks…"
+                    aria-label="Search tasks by title"
+                    value={searchTerm}
+                    onChange={handleSearch}
+                    onKeyDown={e => { if (e.key === 'Escape') { setSearchTerm(''); searchTodos(''); e.target.blur() } }}
                   />
-                  <div className="todo-body">
-                    <div className="todo-title">{todo.title}</div>
-                    {todo.description && <div className="todo-desc">{todo.description}</div>}
-                    <div className="todo-meta">
-                      Created {new Date(todo.createdAt).toLocaleDateString()}
-                      {todo.updatedAt && ` · Updated ${new Date(todo.updatedAt).toLocaleDateString()}`}
-                    </div>
-                  </div>
-                  <div className="todo-actions">
-                    <button className="btn btn-warning btn-icon btn-sm" title="Edit"   onClick={() => startEditing(todo)}>✏️</button>
-                    <button className="btn btn-danger  btn-icon btn-sm" title="Delete" onClick={() => requestDeleteTodo(todo)}>🗑️</button>
-                  </div>
-                </>
+                </label>
+                <div className="seg-toggle" role="group" aria-label="Filter tasks">
+                  {filters.map(([key, label, count]) => (
+                    <button key={key} className={filter === key ? 'on' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                      {label} <span className="count">{count}</span>
+                    </button>
+                  ))}
+                </div>
+                {stats.completed > 0 && (
+                  <button className="act act-red right" onClick={requestClearCompleted}>clear done</button>
+                )}
+              </div>
+
+              {loading && todos.length === 0 && (
+                <div className="loading dim">loading tasks<span className="cursor" /></div>
               )}
 
-            </div>
-          ))}
-        </div>
-      </div>
+              {filteredTodos.length === 0 && !loading && (
+                <div className="empty dim">
+                  <span className="green">✓</span>{' '}
+                  {searchTerm                ? `no tasks match "${searchTerm}"` :
+                   filter === 'all'          ? 'no tasks yet: add one on the left (n)' :
+                   filter === 'pending'      ? 'no pending tasks' :
+                                               'no completed tasks yet'}
+                </div>
+              )}
 
-      {/* ── FOOTER ── */}
-      <footer className="dash-footer">
-        <p>Built with React 19 · Vite · Spring Boot 4</p>
-        <div className="footer-links">
-          <a href="/swagger-ui.html" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">API Docs</a>
-          <a href="/h2-console"      target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">Database</a>
-          <a href="/actuator"        target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">Actuator</a>
+              <ul className="todo-list">
+                {filteredTodos.map(todo => (
+                  <li key={todo.id} className={`todo-row${todo.completed ? ' done' : ''}${editingTodo === todo.id ? ' editing' : ''}`}>
+
+                    {editingTodo === todo.id ? (
+                      /* ── EDIT MODE ── */
+                      <div className="edit-form" onKeyDown={e => e.key === 'Escape' && cancelEditing()}>
+                        <span className="dim">editing #{todo.id}</span>
+                        <input
+                          type="text"
+                          className="term-input"
+                          aria-label="Title"
+                          value={editForm.title}
+                          onChange={e => setEditForm(prev => ({ ...prev, title: e.target.value }))}
+                          onKeyDown={e => e.key === 'Enter' && saveEdit()}
+                          autoFocus
+                        />
+                        <textarea
+                          className="term-input"
+                          aria-label="Description"
+                          value={editForm.description}
+                          onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
+                          placeholder="description (optional)"
+                        />
+                        <div className="card-actions">
+                          <button className="act" onClick={cancelEditing}>cancel</button>
+                          <button className="act act-solid" onClick={saveEdit} disabled={!editForm.title.trim()}>save</button>
+                        </div>
+                      </div>
+                    ) : (
+                      /* ── VIEW MODE ── */
+                      <>
+                        <button
+                          className="check"
+                          role="checkbox"
+                          aria-checked={todo.completed}
+                          aria-label={`Mark "${todo.title}" as ${todo.completed ? 'pending' : 'done'}`}
+                          onClick={() => toggleTodo(todo.id)}
+                        >
+                          {todo.completed ? '[x]' : '[ ]'}
+                        </button>
+                        <div className="todo-body">
+                          <div className="todo-line">
+                            <span className="todo-id dim">#{todo.id}</span>
+                            <span className="todo-title">{todo.title}</span>
+                          </div>
+                          {todo.description && <div className="todo-desc">{todo.description}</div>}
+                          <div className="todo-meta dim">
+                            created {date(todo.createdAt)}
+                            {todo.updatedAt && ` · updated ${date(todo.updatedAt)}`}
+                          </div>
+                        </div>
+                        <div className="todo-actions">
+                          <button className="act" onClick={() => startEditing(todo)} aria-label={`Edit "${todo.title}"`}>edit ▸</button>
+                          <button className="act act-red" onClick={() => requestDeleteTodo(todo)} aria-label={`Delete "${todo.title}"`}>rm</button>
+                        </div>
+                      </>
+                    )}
+
+                  </li>
+                ))}
+              </ul>
+            </Pane>
+          </div>
         </div>
+      </main>
+
+      {/* ── STATUS BAR ── */}
+      <footer className="statusbar">
+        <span className="seg seg-name">TODO</span>
+        <span className="seg">total <b className="cyan">{stats.total}</b></span>
+        <span className="seg">pending <b className="yellow">{stats.pending}</b></span>
+        <span className="seg">done <b className="green">{stats.completed}</b> <span className="green">{bar(stats.completed, stats.total, 10)}</span></span>
+        <span className="seg links">
+          <a href="/swagger-ui.html" target="_blank" rel="noreferrer">api docs</a>
+          <a href="/h2-console" target="_blank" rel="noreferrer">db</a>
+          <a href="/actuator" target="_blank" rel="noreferrer">actuator</a>
+        </span>
+        {online === false
+          ? <span className="seg red right">● disconnected</span>
+          : online
+            ? <span className="seg green right">● connected</span>
+            : <span className="seg dim right">connecting…</span>}
       </footer>
 
       {confirmDialog && (

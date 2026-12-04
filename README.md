@@ -1,6 +1,6 @@
 # Todo Application
 
-A full-stack **Todo dashboard** built with **React 19 + Vite** on the frontend and **Spring Boot 3 (Java 21)** on the backend.
+A full-stack **Todo dashboard** built with **React 19 + Vite** on the frontend and **Spring Boot 4 (Java 21)** on the backend, with a terminal-style UI that matches [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
 The React app is compiled into the Spring Boot jar, so production is a **single executable jar** that serves both the UI and the REST API on one port.
 
 ![Todo Dashboard](docs/screenshots/dashboard.png)
@@ -15,7 +15,9 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 - Deletes are confirmed in an in-app modal (keyboard accessible, with Escape to cancel) instead of a browser `confirm()` popup
 - REST API documented with **Swagger UI** (OpenAPI 3)
 - Health and metrics via **Spring Boot Actuator**
-- Responsive layout for mobile
+- Terminal-style UI: monospace, boxed panes with titles in the border, a powerline status bar, faint scanlines and glow
+- Keyboard shortcuts: `n` focuses the new-task title, `/` focuses search, `Esc` clears search or cancels an edit
+- Responsive layout: below 900px the panes stack
 
 ## Screenshots
 
@@ -35,7 +37,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 
 | Layer    | Technology |
 |----------|------------|
-| Frontend | React 19, Vite 8, plain CSS |
+| Frontend | React 19, Vite 8, plain CSS (terminal theme) |
 | Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
 | Database | H2, file-based (`./data/tododb`), so data survives restarts |
 | Docs     | springdoc-openapi 3 (Swagger UI) |

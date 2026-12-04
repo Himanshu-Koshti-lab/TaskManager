@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
  * Cancel (the safe choice for a destructive action), stays inside the
  * dialog while it is open, and returns to the triggering element afterwards.
  */
-export default function ConfirmModal({ title, message, confirmLabel = 'Delete', onConfirm, onCancel }) {
+export default function ConfirmModal({ title, message, confirmLabel = 'delete', onConfirm, onCancel }) {
   const [busy, setBusy] = useState(false)
   const dialogRef = useRef(null)
   const cancelRef = useRef(null)
@@ -58,15 +58,16 @@ export default function ConfirmModal({ title, message, confirmLabel = 'Delete', 
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-message"
       >
-        <div className="modal-icon" aria-hidden="true">🗑️</div>
-        <h2 id="confirm-modal-title" className="modal-title">{title}</h2>
+        <div className="pane-title" aria-hidden="true"><span>confirm</span></div>
+        <h2 id="confirm-modal-title" className="modal-title"><span className="red">!</span> {title}</h2>
         <p id="confirm-modal-message" className="modal-message">{message}</p>
+        <p className="modal-hint dim">esc to cancel · this cannot be undone</p>
         <div className="modal-actions">
-          <button ref={cancelRef} className="btn btn-ghost" onClick={onCancel} disabled={busy}>
-            Cancel
+          <button ref={cancelRef} className="act" onClick={onCancel} disabled={busy}>
+            cancel
           </button>
-          <button className="btn btn-danger-solid" onClick={handleConfirm} disabled={busy}>
-            {busy ? 'Deleting…' : confirmLabel}
+          <button className="act act-red-solid" onClick={handleConfirm} disabled={busy}>
+            {busy ? 'deleting…' : confirmLabel}
           </button>
         </div>
       </div>
