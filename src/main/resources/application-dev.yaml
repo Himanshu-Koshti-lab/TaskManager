@@ -1,6 +1,6 @@
 # Local development only. Activate with:
 #   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
-#   java -jar target/demo-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+#   java -jar target/taskmanager-1.1.0.jar --spring.profiles.active=dev
 spring:
   h2:
     console:

@@ -5,7 +5,7 @@
 
 KIND_CLUSTER ?= learn
 NS           := taskmanager
-VERSION      := 0.0.1
+VERSION      := 1.1.0
 IMAGE        := taskmanager:$(VERSION)
 LOCAL_PORT   ?= 8104
 

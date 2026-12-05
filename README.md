@@ -115,12 +115,12 @@ In production the frontend and backend ship together as **one jar**. The Maven b
 ./mvnw clean package -DskipTests
 ```
 
-This produces `target/taskmanager-0.0.1-SNAPSHOT.jar`, which contains the backend **and** the built frontend.
+This produces `target/taskmanager-1.1.0.jar`, which contains the backend **and** the built frontend.
 
 ### 2. Run
 
 ```bash
-java -jar target/taskmanager-0.0.1-SNAPSHOT.jar
+java -jar target/taskmanager-1.1.0.jar
 # or
 ./run.sh        # builds the jar first if it doesn't exist
 ```
@@ -146,7 +146,7 @@ The defaults in `application.yaml` are already safe for production:
 Override any setting at startup with command-line flags or environment variables. You don't need to rebuild. Common overrides:
 
 ```bash
-java -jar target/taskmanager-0.0.1-SNAPSHOT.jar \
+java -jar target/taskmanager-1.1.0.jar \
   --server.port=8080 \
   --spring.datasource.url=jdbc:h2:file:/var/lib/taskmanager/tododb \
   --spring.datasource.password='change-me'
@@ -158,7 +158,7 @@ The same settings as environment variables (useful for Docker or systemd):
 export SERVER_PORT=8080
 export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/taskmanager/tododb
 export SPRING_DATASOURCE_PASSWORD='change-me'
-java -jar target/taskmanager-0.0.1-SNAPSHOT.jar
+java -jar target/taskmanager-1.1.0.jar
 ```
 
 > **Notes**
@@ -178,7 +178,7 @@ After=network.target
 [Service]
 User=taskmanager
 WorkingDirectory=/opt/taskmanager
-ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-0.0.1-SNAPSHOT.jar \
+ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-1.1.0.jar \
   --spring.datasource.url=jdbc:h2:file:/opt/taskmanager/data/tododb
 Restart=on-failure
 
@@ -213,7 +213,7 @@ location /      { root /var/www/taskmanager; try_files $uri /index.html; }
 The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar. Its H2 database is `/data/tododb`.
 
 ```bash
-docker build -t taskmanager:0.0.1 .
+docker build -t taskmanager:1.1.0 .
 docker compose up -d --build     # → http://localhost:8080, tasks kept in the taskmanager-data volume
 ```
 
