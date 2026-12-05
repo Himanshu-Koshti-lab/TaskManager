@@ -1,0 +1,17 @@
+# TaskManager in Docker, built from the Dockerfile:
+#   docker compose up -d --build      → http://localhost:8080
+#   docker compose down               stop (tasks are kept in the taskmanager-data volume)
+#   docker compose down -v            stop AND delete all tasks
+services:
+  app:
+    build: .
+    image: taskmanager:latest
+    container_name: taskmanager
+    ports:
+      - "8080:8080"
+    volumes:
+      - taskmanager-data:/data
+    restart: unless-stopped
+
+volumes:
+  taskmanager-data:

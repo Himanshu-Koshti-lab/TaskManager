@@ -208,6 +208,29 @@ location /api/ { proxy_pass http://localhost:8080; }
 location /      { root /var/www/taskmanager; try_files $uri /index.html; }
 ```
 
+## Container image
+
+The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar. Its H2 database is `/data/tododb`.
+
+```bash
+docker build -t taskmanager:0.0.1 .
+docker compose up -d --build     # → http://localhost:8080, tasks kept in the taskmanager-data volume
+```
+
+Settings are the same environment variables as in [Production configuration](#3-production-configuration). Tests are not run during the image build; run `./mvnw test` in CI.
+
+What a Kubernetes deployment needs from the image:
+
+| | |
+|---|---|
+| Port | `8080` (`SERVER_PORT`) |
+| Probes | liveness `GET /actuator/health/liveness`, readiness `GET /actuator/health/readiness` |
+| User | UID/GID `10001`, so `runAsNonRoot: true` works. With `readOnlyRootFilesystem: true`, mount an `emptyDir` at `/tmp` |
+| Storage | mount a PersistentVolumeClaim at `/data` and set `fsGroup: 10001`. Without it, tasks are lost when the pod restarts |
+| Replicas | **1**, with the `Recreate` strategy: H2 locks its file, so a second pod cannot open the database. To run more than one replica, switch to PostgreSQL (see the notes above) |
+| Secrets | `SPRING_DATASOURCE_PASSWORD` from a Secret, if you change the default |
+| Memory | the JVM sizes its heap to 75% of the container memory limit, so set a memory limit |
+
 ## API reference
 
 All endpoints are under `/api`. Full interactive docs are at `/swagger-ui.html`.
