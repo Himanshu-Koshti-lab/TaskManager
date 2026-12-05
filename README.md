@@ -41,7 +41,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 |----------|------------|
 | Frontend | React 19, Vite 8, plain CSS (terminal theme) |
 | Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
-| Database | H2, file-based (`./data/tododb`), so data survives restarts |
+| Database | H2, file-based (`./data/tododb`), so data survives restarts. In Kubernetes: PostgreSQL from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) |
 | Docs     | springdoc-openapi 3 (Swagger UI) |
 | Build    | Maven (wrapper included) + `frontend-maven-plugin` (downloads Node 22 automatically) |
 
@@ -164,7 +164,7 @@ java -jar target/taskmanager-1.1.0.jar
 > **Notes**
 > - **Back up the `data/` directory.** It holds the whole database (`tododb.mv.db`).
 > - **The database password is fixed when the file is created.** The default is `password`. To use a different one, set `SPRING_DATASOURCE_PASSWORD` on the **first** start. After that, change it with H2's `ALTER USER`.
-> - **Use another database** (for example PostgreSQL) by adding its JDBC driver to `pom.xml` and setting `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD`.
+> - **Use PostgreSQL** by setting `SPRING_DATASOURCE_URL` (`jdbc:postgresql://…`), `_USERNAME` and `_PASSWORD`; the driver is included. For another database, add its JDBC driver to `pom.xml`.
 > - **Never enable the `dev` profile on a public server.** It exposes `/actuator/env`, `/actuator/heapdump` and the H2 console.
 
 ### 4. Run as a service (optional, Linux/systemd)
@@ -227,27 +227,38 @@ What a Kubernetes deployment needs from the image:
 | Probes | liveness `GET /actuator/health/liveness`, readiness `GET /actuator/health/readiness` |
 | User | UID/GID `10001`, so `runAsNonRoot: true` works. With `readOnlyRootFilesystem: true`, mount an `emptyDir` at `/tmp` |
 | Storage | mount a PersistentVolumeClaim at `/data` and set `fsGroup: 10001`. Without it, tasks are lost when the pod restarts |
-| Replicas | **1**, with the `Recreate` strategy: H2 locks its file, so a second pod cannot open the database. To run more than one replica, switch to PostgreSQL (see the notes above) |
+| Replicas | with H2, **1** with the `Recreate` strategy, because H2 locks its file. With PostgreSQL (as in `deploy/`), any number |
 | Secrets | `SPRING_DATASOURCE_PASSWORD` from a Secret, if you change the default |
 | Memory | the JVM sizes its heap to 75% of the container memory limit, so set a memory limit |
 
 ## Kubernetes (kind)
 
-`deploy/` holds plain Kubernetes manifests that run TaskManager in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`).
+`deploy/` holds plain Kubernetes manifests that run TaskManager in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`). There, TaskManager uses a **PostgreSQL database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)** instead of H2, so it runs 2 replicas.
+
+How it gets the database:
+
+1. PGaas's [`registry/databases.json`](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/registry/databases.json) lists `taskmanager/dev`, with the address of the agent below.
+2. A PGaas admin issues the app token (PGaas → **Registry** → **issue token**). Store it once with `make pgaas-token`; it asks for the token and does not echo it.
+3. [pgaas-agent](https://github.com/Himanshu-Koshti-lab/PGaas/tree/main/agent) asks PGaas for the database. PGaas creates `taskmanager-dev-host-request-db` and sends the credentials to the agent, which checks their signature and writes them to the Secret `taskmanager-db`.
+4. TaskManager's pods read that Secret (`SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD`). They wait until it exists, then start. Tables are created on first start (`ddl-auto: update`).
 
 ```bash
-make deploy          # build image → kind load → create secret → kubectl apply → wait for rollout
+make pgaas-token     # once: the app token from a PGaas admin
+make deploy          # build image → kind load → kubectl apply → wait for the agent and the app
 make port-forward    # → http://localhost:8104
-make status          # pod, service, volume
-make undeploy        # deletes the taskmanager namespace, data included
+make status          # pods, services, and which database was delivered
+make undeploy        # deletes the taskmanager namespace (the database stays in PGaas)
 ```
+
+`make deploy` needs PGaas running in the same cluster and the `pgaas-agent` image, which `make agent-image` in the PGaas repo builds and loads into kind. If the app does not start, `kubectl -n taskmanager logs deploy/taskmanager-pgaas-agent` says why (for example, the token is wrong or the registry entry is not merged yet).
 
 | File | What it creates |
 |---|---|
 | `deploy/00-namespace.yaml` | the `taskmanager` namespace |
-| `deploy/20-app.yaml` | Service `taskmanager`, the 1 Gi volume `taskmanager-data` for the H2 file, and the Deployment: 1 replica with the `Recreate` strategy, because H2 locks its file |
+| `deploy/20-app.yaml` | Service `taskmanager` and the Deployment: 2 replicas reading the Secret `taskmanager-db` |
+| `deploy/30-pgaas-agent.yaml` | pgaas-agent: its ServiceAccount, a Role that may write only `taskmanager-db`, its Service (the registry address) and Deployment |
 
-`make secrets` (run by `make deploy`) creates the Secret `taskmanager-secrets` once, with a random database password. H2 fixes the password when it first creates the file, so the Secret is never regenerated.
+**Moving from 1.1.0:** the H2 volume `taskmanager-data` and the Secret `taskmanager-secrets` are no longer used, and `kubectl apply` does not delete them. Tasks in the H2 file are not copied to PostgreSQL. Once you no longer need them: `kubectl -n taskmanager delete pvc taskmanager-data secret taskmanager-secrets`.
 
 ## API reference
 

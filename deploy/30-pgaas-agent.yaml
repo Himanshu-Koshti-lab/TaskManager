@@ -1,0 +1,101 @@
+# pgaas-agent: gets TaskManager's database from PGaas (https://github.com/Himanshu-Koshti-lab/PGaas/tree/main/agent)
+# and writes its connection details to the Secret "taskmanager-db".
+#
+# 1. PGaas lets it in because registry/databases.json in the PGaas repo lists
+#      {"app": "taskmanager", "env": "dev", "url": "http://taskmanager-pgaas-agent.taskmanager.svc.cluster.local:8080"}
+# 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
+#    "taskmanager-pgaas-token" (`make pgaas-token`).
+# 3. PGaas creates taskmanager-dev-host-request-db and POSTs the credentials, signed, to the url above.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: taskmanager-pgaas-agent
+  namespace: taskmanager
+  labels: {app.kubernetes.io/name: taskmanager-pgaas-agent, app.kubernetes.io/part-of: taskmanager}
+---
+# It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
+# Secrets in this namespace, but only read and change taskmanager-db.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: taskmanager-pgaas-agent
+  namespace: taskmanager
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [taskmanager-db]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: taskmanager-pgaas-agent
+  namespace: taskmanager
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: taskmanager-pgaas-agent}
+subjects:
+  - {kind: ServiceAccount, name: taskmanager-pgaas-agent, namespace: taskmanager}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskmanager-pgaas-agent
+  namespace: taskmanager
+  labels: {app.kubernetes.io/name: taskmanager-pgaas-agent, app.kubernetes.io/part-of: taskmanager}
+spec:
+  selector: {app.kubernetes.io/name: taskmanager-pgaas-agent}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskmanager-pgaas-agent
+  namespace: taskmanager
+  labels: {app.kubernetes.io/name: taskmanager-pgaas-agent, app.kubernetes.io/part-of: taskmanager}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: taskmanager-pgaas-agent}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: taskmanager-pgaas-agent, app.kubernetes.io/part-of: taskmanager}
+    spec:
+      serviceAccountName: taskmanager-pgaas-agent
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: pgaas-agent:0.10.0
+          imagePullPolicy: IfNotPresent   # built and loaded into kind by `make agent-image` in the PGaas repo
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - {name: PGAAS_APP, value: taskmanager}
+            - {name: PGAAS_ENV, value: dev}
+            - {name: PGAAS_URL, value: "http://pgaas.pgaas.svc.cluster.local:8090"}
+            - {name: SECRET_NAME, value: taskmanager-db}
+            - name: PGAAS_TOKEN
+              valueFrom: {secretKeyRef: {name: taskmanager-pgaas-token, key: PGAAS_TOKEN}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
