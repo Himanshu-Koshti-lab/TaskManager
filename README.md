@@ -235,7 +235,7 @@ What a Kubernetes deployment needs from the image:
 
 `deploy/` holds plain Kubernetes manifests that run TaskManager in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`). There, TaskManager uses a **PostgreSQL database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)** instead of H2, so it runs 2 replicas.
 
-How it gets the database:
+How it gets the database (flow charts, troubleshooting and benefits: [docs/database.md](docs/database.md)):
 
 1. PGaas's [`registry/databases.json`](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/registry/databases.json) lists `taskmanager/dev`, with the address of the agent below.
 2. A PGaas admin issues the app token (PGaas → **Registry** → **issue token**). Store it once with `make pgaas-token`; it asks for the token and does not echo it.
