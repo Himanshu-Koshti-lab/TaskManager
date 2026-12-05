@@ -1,0 +1,89 @@
+# TaskManager: API + UI on port 8080. Its database is an H2 file on the volume "taskmanager-data", so there is
+# no separate database to run, but only one pod may open the file at a time (see replicas and strategy below).
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskmanager
+  namespace: taskmanager
+  labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
+spec:
+  selector: {app.kubernetes.io/name: taskmanager}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: taskmanager-data
+  namespace: taskmanager
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskmanager
+  namespace: taskmanager
+  labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
+spec:
+  # H2 locks its database file: a second pod could not open it. One replica, and on updates stop the old pod
+  # before starting the new one (Recreate) instead of overlapping them (RollingUpdate).
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: taskmanager}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
+    spec:
+      # No Docker-link style env vars (TASKMANAGER_PORT=tcp://...) for every Service: they can clash
+      # with app settings, and Services are found by DNS anyway.
+      enableServiceLinks: false
+      automountServiceAccountToken: false   # the app never talks to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001           # so the volume is writable for the app
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: taskmanager
+          image: taskmanager:0.0.1
+          imagePullPolicy: IfNotPresent   # loaded into kind by `make deploy`, not pulled from a registry
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - {name: SPRING_DATASOURCE_URL, value: "jdbc:h2:file:/data/tododb"}
+            # Fixed when the database file is first created (see README); from the Secret made by `make secrets`.
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: {secretKeyRef: {name: taskmanager-secrets, key: SPRING_DATASOURCE_PASSWORD}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}   # the root filesystem is read-only; Tomcat needs a temp dir
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: http}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {memory: 768Mi}    # the JVM heap is 75% of this (JAVA_TOOL_OPTIONS in the image)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: taskmanager-data}
+        - name: tmp
+          emptyDir: {}
