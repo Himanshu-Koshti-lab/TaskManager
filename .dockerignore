@@ -1,0 +1,16 @@
+# Keep the build context small and free of local data and builds.
+.git
+.claude
+target
+data
+frontend/node
+frontend/node_modules
+frontend/dist
+src/main/resources/static
+*.log
+.env
+.idea
+.vscode
+docs
+Dockerfile
+.dockerignore
