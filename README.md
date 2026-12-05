@@ -231,6 +231,24 @@ What a Kubernetes deployment needs from the image:
 | Secrets | `SPRING_DATASOURCE_PASSWORD` from a Secret, if you change the default |
 | Memory | the JVM sizes its heap to 75% of the container memory limit, so set a memory limit |
 
+## Kubernetes (kind)
+
+`deploy/` holds plain Kubernetes manifests that run TaskManager in a local [kind](https://kind.sigs.k8s.io/) cluster (default name `learn`, see `KIND_CLUSTER` in the `Makefile`).
+
+```bash
+make deploy          # build image → kind load → create secret → kubectl apply → wait for rollout
+make port-forward    # → http://localhost:8104
+make status          # pod, service, volume
+make undeploy        # deletes the taskmanager namespace, data included
+```
+
+| File | What it creates |
+|---|---|
+| `deploy/00-namespace.yaml` | the `taskmanager` namespace |
+| `deploy/20-app.yaml` | Service `taskmanager`, the 1 Gi volume `taskmanager-data` for the H2 file, and the Deployment: 1 replica with the `Recreate` strategy, because H2 locks its file |
+
+`make secrets` (run by `make deploy`) creates the Secret `taskmanager-secrets` once, with a random database password. H2 fixes the password when it first creates the file, so the Secret is never regenerated.
+
 ## API reference
 
 All endpoints are under `/api`. Full interactive docs are at `/swagger-ui.html`.
