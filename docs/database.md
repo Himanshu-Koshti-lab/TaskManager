@@ -1,9 +1,10 @@
-# TaskManager's database in Kubernetes
+# TaskManager's database: PostgreSQL from PGaas
 
 In `deploy/`, TaskManager does not run its own database. It gets a PostgreSQL database,
 `taskmanager-dev-host-request-db`, from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) through
-**pgaas-agent**, which runs next to it in the `taskmanager` namespace. Local runs (`run.sh`, `java -jar`,
-docker compose) still use the H2 file.
+**pgaas-agent**, which runs next to it in the `taskmanager` namespace. Runs on your machine (`run.sh`,
+`run-dev.sh`, `make compose-up`) use the **same database** through a port-forward: see
+[On your machine](#on-your-machine). `TASKMANAGER_DB=h2` switches to a local H2 file for offline work.
 
 The full design, for any app, is in PGaas's
 [docs/database-setup.md](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/docs/database-setup.md).
@@ -62,6 +63,38 @@ make status        # shows "database: taskmanager-dev-host-request-db" once deli
 | `PGaas answered 401` | wrong or revoked token: get a new one from a PGaas admin, then `make pgaas-token` |
 | `PGaas unreachable` | PGaas is not running in the cluster; it retries by itself |
 
+## On your machine
+
+PGaas sends credentials only to the agent inside the cluster, so your machine does not ask PGaas itself. It
+borrows what the agent already received:
+
+```mermaid
+flowchart LR
+    subgraph laptop["your machine"]
+        R["./run.sh · ./run-dev.sh<br/>make compose-up"] --> S["scripts/pgaas-db.sh"]
+        S -- "SPRING_DATASOURCE_*<br/>(in memory only)" --> APP["TaskManager<br/>localhost:8080"]
+        PF["kubectl port-forward<br/>localhost:15432"]
+    end
+    subgraph kind["kind cluster"]
+        SEC[/"Secret taskmanager-db<br/>(written by pgaas-agent)"/]
+        PG[("PGaas PostgreSQL<br/>taskmanager-dev-host-request-db")]
+    end
+    S -- "1 · kubectl get secret" --> SEC
+    S -- "2 · start or reuse" --> PF
+    APP -- "3 · SQL" --> PF --> PG
+```
+
+- **Same data as the kind deployment.** It is the `dev` database; tasks you create locally appear in the
+  cluster's TaskManager and the other way round. Schema changes from local code (`ddl-auto: update`) apply
+  to it too.
+- **Nothing to copy.** The password is read from the Secret into the process environment; it is not printed
+  or saved in any project file. (With `make compose-up`, Docker keeps it in the container's settings, as it
+  does for any environment variable.) If PGaas's `make db-port-forward` is already running on 15432, it is reused.
+- **Prerequisites:** `kubectl` pointing at the kind cluster, and TaskManager deployed there once. If the Secret
+  is missing, the scripts say so and stop.
+- **Offline or no cluster:** `TASKMANAGER_DB=h2 ./run.sh` (or `./run-dev.sh`) uses `./data/tododb`. Tests also
+  use H2, so `./mvnw test` needs no cluster.
+
 ## Before and after
 
 | | H2 (1.1.0) | PostgreSQL from PGaas |
@@ -76,6 +109,8 @@ make status        # shows "database: taskmanager-dev-host-request-db" once deli
 ## Benefits for TaskManager
 
 - **No database to run or back up here.** The namespace holds only the app and a 30 MB agent.
+- **The same database everywhere.** Local runs, Docker and the cluster all use PostgreSQL from PGaas, so
+  there are no "works on H2, fails on PostgreSQL" surprises.
 - **Scales out.** The shared database is what lets TaskManager run more than one pod.
 - **No secrets to handle.** Nobody types or copies the database password; `make pgaas-token` is the only
   manual step, and it does not echo the token.

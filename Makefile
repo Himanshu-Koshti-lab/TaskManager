@@ -3,14 +3,18 @@
 #   make deploy         build image → load into kind → apply → wait (the database comes from PGaas)
 #   make port-forward   open http://localhost:8104
 #   make undeploy       delete everything, data included
+#
+# On your machine, with the same PGaas database (see scripts/pgaas-db.sh):
+#   ./run.sh  /  ./run-dev.sh   or   make compose-up / compose-down
 
 KIND_CLUSTER ?= learn
 NS           := taskmanager
 VERSION      := 1.2.0
 IMAGE        := taskmanager:$(VERSION)
 LOCAL_PORT   ?= 8104
+SHELL        := /bin/bash
 
-.PHONY: image kind-load pgaas-token check-token deploy status port-forward undeploy
+.PHONY: image kind-load pgaas-token check-token deploy status port-forward compose-up compose-down undeploy
 
 image:
 	docker build -t $(IMAGE) .
@@ -49,6 +53,15 @@ status:
 
 port-forward:
 	kubectl -n $(NS) port-forward svc/taskmanager $(LOCAL_PORT):8080
+
+## Docker on this machine, with TaskManager's PGaas database. The port-forward keeps running until compose-down.
+compose-up:
+	@source scripts/pgaas-db.sh && docker compose up -d --build && echo "TaskManager: http://localhost:8080"
+
+compose-down:
+	docker compose down
+	@# Only loads the script's functions (TASKMANAGER_DB=h2 skips the lookup), then stops the port-forward it started.
+	@TASKMANAGER_DB=h2 source scripts/pgaas-db.sh >/dev/null && pgaas_db_stop
 
 undeploy:
 	kubectl delete namespace $(NS) --ignore-not-found

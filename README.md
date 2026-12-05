@@ -2,7 +2,7 @@
 
 A full-stack **task manager** built with **React 19 + Vite** on the frontend and **Spring Boot 4 (Java 21)** on the backend, with a terminal-style UI that matches [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
 
-Tasks are stored in **PostgreSQL**. In Kubernetes, TaskManager gets its database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas), with no database to run or password to handle ([how](docs/database.md)). For local development it needs no database server at all: by default it keeps tasks in an H2 file.
+Tasks are stored in **PostgreSQL from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)**, both in Kubernetes and on your machine, with no database to run and no password to handle ([how](docs/database.md)). Working offline, `TASKMANAGER_DB=h2` keeps tasks in a local H2 file instead.
 
 The project was called **Todo Application** before. The REST API (`/api/todos`) and the local H2 file (`tododb`) keep their original names, so existing clients and data keep working.
 The React app is compiled into the Spring Boot jar, so production is a **single executable jar** that serves both the UI and the REST API on one port.
@@ -43,7 +43,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 |----------|------------|
 | Frontend | React 19, Vite 8, plain CSS (terminal theme) |
 | Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
-| Database | **PostgreSQL**: in Kubernetes, from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) via pgaas-agent. Local runs default to an H2 file (`./data/tododb`), so no database server is needed |
+| Database | **PostgreSQL from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)**: delivered by pgaas-agent in Kubernetes, and used through a port-forward on your machine. H2 file (`./data/tododb`) for offline work and tests |
 | Docs     | springdoc-openapi 3 (Swagger UI) |
 | Build    | Maven (wrapper included) + `frontend-maven-plugin` (downloads Node 22 automatically) |
 
@@ -78,14 +78,18 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 
 Runs the backend on `:8080` with the **`dev` profile**, and the Vite dev server on `:5173` with hot reload. Vite proxies `/api` to the backend.
 
+**The database is TaskManager's PGaas database**, the same one the kind deployment uses. `scripts/pgaas-db.sh` reads the Secret `taskmanager-db` from the cluster, opens a port-forward to PGaas's PostgreSQL on `localhost:15432` (or reuses one), and passes the settings to the app without printing the password or saving it in a file. You need `kubectl` pointing at the kind cluster, and TaskManager deployed there once (`make deploy`, see [Kubernetes (kind)](#kubernetes-kind)).
+
 ```bash
-./run-dev.sh
+./run-dev.sh                       # PGaas database
+TASKMANAGER_DB=h2 ./run-dev.sh     # offline: local H2 file ./data/tododb
 ```
 
 Or in two terminals:
 
 ```bash
-# Terminal 1 – backend (dev profile)
+# Terminal 1 – backend (dev profile), with the PGaas database settings
+source scripts/pgaas-db.sh
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 # Terminal 2 – frontend
@@ -122,9 +126,9 @@ This produces `target/taskmanager-1.2.0.jar`, which contains the backend **and**
 ### 2. Run
 
 ```bash
-java -jar target/taskmanager-1.2.0.jar
-# or
-./run.sh        # builds the jar first if it doesn't exist
+./run.sh                           # builds the jar if needed; PGaas database (as in development)
+TASKMANAGER_DB=h2 ./run.sh         # local H2 file instead
+java -jar target/taskmanager-1.2.0.jar   # uses whatever SPRING_DATASOURCE_* says; H2 if nothing is set
 ```
 
 | URL | What |
@@ -218,11 +222,13 @@ location /      { root /var/www/taskmanager; try_files $uri /index.html; }
 
 ## Container image
 
-The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar: PostgreSQL when the `SPRING_DATASOURCE_*` variables are set (as in `deploy/`), otherwise an H2 file at `/data/tododb`. `docker compose` uses the H2 file, for a quick local try.
+The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar: PostgreSQL when the `SPRING_DATASOURCE_*` variables are set (as in `deploy/`), otherwise an H2 file at `/data/tododb`. `make compose-up` passes the PGaas settings from your shell (they are not written to a file).
 
 ```bash
 docker build -t taskmanager:1.2.0 .
-docker compose up -d --build     # → http://localhost:8080, tasks kept in the taskmanager-data volume
+make compose-up      # → http://localhost:8080, on TaskManager's PGaas database (host network, port-forward)
+make compose-down    # stop it, and the port-forward if compose-up started it
+docker compose up -d --build     # without PGaas settings: H2 file in the taskmanager-data volume
 ```
 
 Settings are the same environment variables as in [Production configuration](#3-production-configuration). Tests are not run during the image build; run `./mvnw test` in CI.
