@@ -1,5 +1,6 @@
-# TaskManager: API + UI on port 8080. Its database is an H2 file on the volume "taskmanager-data", so there is
-# no separate database to run, but only one pod may open the file at a time (see replicas and strategy below).
+# TaskManager: API + UI on port 8080. Its PostgreSQL database comes from PGaas: pgaas-agent (30-pgaas-agent.yaml)
+# asks for it and writes the connection details to the Secret "taskmanager-db", which the pods read below.
+# Pods wait (CreateContainerConfigError) until that Secret exists, then start on their own.
 apiVersion: v1
 kind: Service
 metadata:
@@ -13,16 +14,6 @@ spec:
       port: 8080
       targetPort: http
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: taskmanager-data
-  namespace: taskmanager
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests: {storage: 1Gi}
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,10 +21,8 @@ metadata:
   namespace: taskmanager
   labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
 spec:
-  # H2 locks its database file: a second pod could not open it. One replica, and on updates stop the old pod
-  # before starting the new one (Recreate) instead of overlapping them (RollingUpdate).
-  replicas: 1
-  strategy: {type: Recreate}
+  # The database is shared PostgreSQL, so pods can run side by side and update one at a time.
+  replicas: 2
   selector:
     matchLabels: {app.kubernetes.io/name: taskmanager}
   template:
@@ -48,22 +37,20 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
-        fsGroup: 10001           # so the volume is writable for the app
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: taskmanager
-          image: taskmanager:1.1.0
+          image: taskmanager:1.2.0
           imagePullPolicy: IfNotPresent   # loaded into kind by `make deploy`, not pulled from a registry
           ports:
             - name: http
               containerPort: 8080
+          # SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD (and DATABASE_URL, PG*), written by pgaas-agent.
+          envFrom:
+            - secretRef: {name: taskmanager-db}
           env:
-            - {name: SPRING_DATASOURCE_URL, value: "jdbc:h2:file:/data/tododb"}
-            # Fixed when the database file is first created (see README); from the Secret made by `make secrets`.
-            - name: SPRING_DATASOURCE_PASSWORD
-              valueFrom: {secretKeyRef: {name: taskmanager-secrets, key: SPRING_DATASOURCE_PASSWORD}}
+            - {name: SPRING_DATASOURCE_DRIVER_CLASS_NAME, value: org.postgresql.Driver}
           volumeMounts:
-            - {name: data, mountPath: /data}
             - {name: tmp, mountPath: /tmp}   # the root filesystem is read-only; Tomcat needs a temp dir
           startupProbe:
             httpGet: {path: /actuator/health/liveness, port: http}
@@ -83,7 +70,5 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
       volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: taskmanager-data}
         - name: tmp
           emptyDir: {}

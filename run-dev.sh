@@ -19,14 +19,19 @@ cleanup() {
     echo ""
     echo "🛑 Stopping all services..."
     kill $BACKEND_PID $FRONTEND_PID 2>/dev/null
+    [ -n "$PGAAS_STARTED_PORT_FORWARD" ] && pgaas_db_stop
     exit 0
 }
 
 trap cleanup SIGINT
 
+cd "$SCRIPT_DIR"
+# Database: TaskManager's PGaas database, or the local H2 file with TASKMANAGER_DB=h2
+source scripts/pgaas-db.sh || exit 1
+echo ""
+
 echo "Starting Backend (Spring Boot)..."
 echo "=================================="
-cd "$SCRIPT_DIR"
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev &
 BACKEND_PID=$!
 

@@ -8,8 +8,10 @@ echo "React + Vite + Spring Boot Application"
 echo "=========================================="
 echo ""
 
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
 # Check if JAR file exists
-JAR_FILE="target/taskmanager-1.1.0.jar"
+JAR_FILE="target/taskmanager-1.2.0.jar"
 
 if [ ! -f "$JAR_FILE" ]; then
     echo "❌ JAR file not found at $JAR_FILE"
@@ -22,6 +24,10 @@ if [ ! -f "$JAR_FILE" ]; then
         exit 1
     fi
 fi
+
+# Database: TaskManager's PGaas database, or the local H2 file with TASKMANAGER_DB=h2
+source scripts/pgaas-db.sh || exit 1
+trap '[ -n "$PGAAS_STARTED_PORT_FORWARD" ] && pgaas_db_stop' EXIT
 
 echo "✅ Starting Spring Boot application..."
 echo ""
