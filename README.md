@@ -54,7 +54,7 @@ make port-forward    # → http://localhost:8104
 | [API](docs/api.md) | Every endpoint, and Swagger UI |
 | [Development](docs/development.md) | Stack, code layout, tests, releasing |
 
-All pages: **[docs/](docs/README.md)**
+All pages: **[docs/](docs/README.md)** · Running it with the other platforms: [platform-docs](https://github.com/Himanshu-Koshti-lab/platform-docs) ([how apps use the platforms, with charts](https://github.com/Himanshu-Koshti-lab/platform-docs/blob/main/docs/app-integration-flow.md))
 
 The project used to be called **Todo Application**. The REST API (`/api/todos`) and the local H2 file (`tododb`) keep
 their original names, so existing clients and data keep working.
