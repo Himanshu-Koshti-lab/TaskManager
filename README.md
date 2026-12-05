@@ -2,7 +2,9 @@
 
 A full-stack **task manager** built with **React 19 + Vite** on the frontend and **Spring Boot 4 (Java 21)** on the backend, with a terminal-style UI that matches [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
 
-The project was called **Todo Application** before. The REST API (`/api/todos`) and the H2 database file (`tododb`) keep their original names, so existing clients and data keep working.
+Tasks are stored in **PostgreSQL**. In Kubernetes, TaskManager gets its database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas), with no database to run or password to handle ([how](docs/database.md)). For local development it needs no database server at all: by default it keeps tasks in an H2 file.
+
+The project was called **Todo Application** before. The REST API (`/api/todos`) and the local H2 file (`tododb`) keep their original names, so existing clients and data keep working.
 The React app is compiled into the Spring Boot jar, so production is a **single executable jar** that serves both the UI and the REST API on one port.
 
 ![TaskManager dashboard](docs/screenshots/dashboard.png)
@@ -41,7 +43,7 @@ The React app is compiled into the Spring Boot jar, so production is a **single 
 |----------|------------|
 | Frontend | React 19, Vite 8, plain CSS (terminal theme) |
 | Backend  | Spring Boot 4.2, Spring Web MVC, Spring Data JPA (Hibernate 7) |
-| Database | H2, file-based (`./data/tododb`), so data survives restarts. In Kubernetes: PostgreSQL from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) |
+| Database | **PostgreSQL**: in Kubernetes, from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) via pgaas-agent. Local runs default to an H2 file (`./data/tododb`), so no database server is needed |
 | Docs     | springdoc-openapi 3 (Swagger UI) |
 | Build    | Maven (wrapper included) + `frontend-maven-plugin` (downloads Node 22 automatically) |
 
@@ -98,7 +100,7 @@ The `dev` profile (`application-dev.yaml`) turns on local tools that are **off**
 
 | Tool | URL (dev profile only) |
 |------|------------------------|
-| H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/tododb`, user `sa`, password `password`) |
+| H2 console (local H2 only) | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:file:./data/tododb`, user `sa`, password `password`) |
 | All actuator endpoints | http://localhost:8080/actuator (env, beans, metrics, ...) |
 | Health with details | http://localhost:8080/actuator/health |
 | SQL logging | in the console |
@@ -138,12 +140,26 @@ The defaults in `application.yaml` are already safe for production:
 
 | Setting | Default |
 |---------|---------|
-| Database | File-based H2 at `./data/tododb`, relative to the directory you start the jar from. Tables are created on first start (`ddl-auto: update`), and **data persists across restarts**. |
+| Database | Without settings, a file-based H2 database at `./data/tododb` (relative to the directory you start the jar from), good for a single server or a trial. **For production, use PostgreSQL** (below). Either way, tables are created on first start (`ddl-auto: update`) and data persists across restarts. |
 | Actuator | Only `/actuator/health` and `/actuator/info` are exposed. Health shows `UP`/`DOWN` without details. |
 | H2 console | Disabled |
 | SQL logging | Off |
 
-Override any setting at startup with command-line flags or environment variables. You don't need to rebuild. Common overrides:
+Override any setting at startup with environment variables or command-line flags. You don't need to rebuild.
+
+**PostgreSQL (recommended).** The driver is included. Point TaskManager at an empty database whose login may create tables:
+
+```bash
+export SPRING_DATASOURCE_URL=jdbc:postgresql://db.example.com:5432/taskmanager
+export SPRING_DATASOURCE_USERNAME=taskmanager
+export SPRING_DATASOURCE_PASSWORD='…'
+export SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver
+java -jar target/taskmanager-1.2.0.jar
+```
+
+In Kubernetes you don't set these yourself: pgaas-agent puts them in the Secret `taskmanager-db` (see [Kubernetes (kind)](#kubernetes-kind)). Back up the database with your PostgreSQL tools; with PGaas it is managed centrally.
+
+**H2 file (single server, no database server).** To keep the file somewhere else, or set its password:
 
 ```bash
 java -jar target/taskmanager-1.2.0.jar \
@@ -152,20 +168,11 @@ java -jar target/taskmanager-1.2.0.jar \
   --spring.datasource.password='change-me'
 ```
 
-The same settings as environment variables (useful for Docker or systemd):
-
-```bash
-export SERVER_PORT=8080
-export SPRING_DATASOURCE_URL=jdbc:h2:file:/var/lib/taskmanager/tododb
-export SPRING_DATASOURCE_PASSWORD='change-me'
-java -jar target/taskmanager-1.2.0.jar
-```
-
 > **Notes**
-> - **Back up the `data/` directory.** It holds the whole database (`tododb.mv.db`).
-> - **The database password is fixed when the file is created.** The default is `password`. To use a different one, set `SPRING_DATASOURCE_PASSWORD` on the **first** start. After that, change it with H2's `ALTER USER`.
-> - **Use PostgreSQL** by setting `SPRING_DATASOURCE_URL` (`jdbc:postgresql://…`), `_USERNAME` and `_PASSWORD`; the driver is included. For another database, add its JDBC driver to `pom.xml`.
-> - **Never enable the `dev` profile on a public server.** It exposes `/actuator/env`, `/actuator/heapdump` and the H2 console.
+> - **With H2, back up the `data/` directory.** It holds the whole database (`tododb.mv.db`). H2 allows only one running instance per file.
+> - **The H2 password is fixed when the file is created.** The default is `password`. To use a different one, set `SPRING_DATASOURCE_PASSWORD` on the **first** start. After that, change it with H2's `ALTER USER`.
+> - **Another database:** add its JDBC driver to `pom.xml` and set the same four `SPRING_DATASOURCE_*` variables.
+> - **Never enable the `dev` profile on a public server.** It exposes `/actuator/env`, `/actuator/heapdump` and, with H2, the H2 console.
 
 ### 4. Run as a service (optional, Linux/systemd)
 
@@ -178,8 +185,9 @@ After=network.target
 [Service]
 User=taskmanager
 WorkingDirectory=/opt/taskmanager
-ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-1.2.0.jar \
-  --spring.datasource.url=jdbc:h2:file:/opt/taskmanager/data/tododb
+# SPRING_DATASOURCE_URL, _USERNAME, _PASSWORD and _DRIVER_CLASS_NAME for PostgreSQL (readable only by root)
+EnvironmentFile=/etc/taskmanager/database.env
+ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-1.2.0.jar
 Restart=on-failure
 
 [Install]
@@ -210,7 +218,7 @@ location /      { root /var/www/taskmanager; try_files $uri /index.html; }
 
 ## Container image
 
-The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar. Its H2 database is `/data/tododb`.
+The `Dockerfile` builds the UI and the jar into one image that serves both on port 8080. It runs the same production defaults as the jar: PostgreSQL when the `SPRING_DATASOURCE_*` variables are set (as in `deploy/`), otherwise an H2 file at `/data/tododb`. `docker compose` uses the H2 file, for a quick local try.
 
 ```bash
 docker build -t taskmanager:1.2.0 .
@@ -226,9 +234,8 @@ What a Kubernetes deployment needs from the image:
 | Port | `8080` (`SERVER_PORT`) |
 | Probes | liveness `GET /actuator/health/liveness`, readiness `GET /actuator/health/readiness` |
 | User | UID/GID `10001`, so `runAsNonRoot: true` works. With `readOnlyRootFilesystem: true`, mount an `emptyDir` at `/tmp` |
-| Storage | mount a PersistentVolumeClaim at `/data` and set `fsGroup: 10001`. Without it, tasks are lost when the pod restarts |
-| Replicas | with H2, **1** with the `Recreate` strategy, because H2 locks its file. With PostgreSQL (as in `deploy/`), any number |
-| Secrets | `SPRING_DATASOURCE_PASSWORD` from a Secret, if you change the default |
+| Database | PostgreSQL: `SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD` from a Secret (in `deploy/`, `taskmanager-db`, written by pgaas-agent) and `SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver`. No volume needed |
+| Replicas | any number with PostgreSQL (`deploy/` runs 2, with rolling updates). Only if you keep H2: **1** replica with the `Recreate` strategy and a PersistentVolumeClaim at `/data` (`fsGroup: 10001`), because H2 locks its file |
 | Memory | the JVM sizes its heap to 75% of the container memory limit, so set a memory limit |
 
 ## Kubernetes (kind)

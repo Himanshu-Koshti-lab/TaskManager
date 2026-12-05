@@ -5,8 +5,9 @@ spring:
   application:
     name: taskmanager
   datasource:
-    # File-based H2: data survives restarts. Override with
-    # SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD (env) or --spring.datasource.*
+    # Default for local runs: a file-based H2 database (data survives restarts).
+    # PostgreSQL (Kubernetes, production): set SPRING_DATASOURCE_URL / _USERNAME / _PASSWORD and
+    # SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver; in deploy/ they come from PGaas.
     url: jdbc:h2:file:./data/tododb
     driver-class-name: org.h2.Driver
     username: sa
