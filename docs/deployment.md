@@ -79,7 +79,8 @@ doesn't run the tests. Run `./mvnw test` in CI.
 ## kind
 
 `deploy/` runs TaskManager in a local [kind](https://kind.sigs.k8s.io/) cluster (`KIND_CLUSTER`, default `learn`),
-on a PostgreSQL database from PGaas. See [database.md](database.md) for the setup and the flow.
+on a PostgreSQL database from PGaas. It goes into the namespace `product-<env>`, shared with the other product apps,
+and gets its database from the PGaas in `infra-<env>`. `ENV` picks the environment, default `dev` (`make deploy ENV=dev`). See [database.md](database.md) for the setup and the flow.
 
 | Command | Does |
 |---|---|
@@ -87,16 +88,21 @@ on a PostgreSQL database from PGaas. See [database.md](database.md) for the setu
 | `make deploy` | Build the image → load it into kind → apply → wait for the agent and the app |
 | `make port-forward` | Serve TaskManager at http://localhost:8104 |
 | `make status` | Show pods, services, and which database was delivered |
-| `make undeploy` | Delete the `taskmanager` namespace. The database stays in PGaas |
+| `make undeploy` | Delete TaskManager and its Secrets. The shared namespace and the database in PGaas stay |
 
 `make deploy` needs PGaas running in the same cluster, and the `pgaas-agent` image (`make agent-image` in the PGaas
-repo). If the app doesn't start, run `kubectl -n taskmanager logs deploy/taskmanager-pgaas-agent` to see why.
+repo). If the app doesn't start, run `kubectl -n product-dev logs deploy/taskmanager-pgaas-agent` to see why.
 
 | File | Creates |
 |---|---|
-| `deploy/00-namespace.yaml` | The `taskmanager` namespace |
-| `deploy/20-app.yaml` | Service `taskmanager`, and a Deployment with 2 replicas reading the Secret `taskmanager-db` |
-| `deploy/30-pgaas-agent.yaml` | pgaas-agent: its ServiceAccount, a Role that may write only `taskmanager-db`, its Service (the registry address) and Deployment |
+| `deploy/base/` | What runs in every environment, without a namespace ([Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/), built into `kubectl`) |
+| `deploy/overlays/dev/` | The dev environment: the namespace `product-dev` (labels `group: product`, `env: dev`), and the PGaas address (`infra-dev`) and environment pgaas-agent uses. `kubectl kustomize deploy/overlays/dev` shows the result |
+| `deploy/base/app.yaml` | Service `taskmanager`, and a Deployment with 2 replicas reading the Secret `taskmanager-db` |
+| `deploy/base/pgaas-agent.yaml` | pgaas-agent: its ServiceAccount, a Role that may write only `taskmanager-db`, its Service (the registry address) and Deployment |
+
+**Moving from the `taskmanager` namespace:** up to 1.2.0 TaskManager ran in its own namespace. In `product-dev` it
+starts fresh, with an empty database from the PGaas in `infra-dev`. Remove the old one with
+`kubectl delete namespace taskmanager`.
 
 **Moving from 1.1.0:** the H2 volume `taskmanager-data` and the Secret `taskmanager-secrets` are no longer used, and
 `kubectl apply` doesn't delete them. Tasks in the H2 file aren't copied to PostgreSQL. Once you no longer need them,

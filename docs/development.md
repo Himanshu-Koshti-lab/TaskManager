@@ -48,7 +48,7 @@ There is one test so far: it checks that the application context starts. Adding 
 
 1. **Feature PR.** If the UI changed, retake the screenshots in `docs/screenshots/`.
 2. **Version-bump PR.** Change the version in `pom.xml`, `frontend/package.json` and its lock file, `run.sh`,
-   `Dockerfile`, `Makefile`, `deploy/20-app.yaml`, `application-dev.yaml` (a comment), and the jar names in
+   `Dockerfile`, `Makefile`, `deploy/base/app.yaml`, `application-dev.yaml` (a comment), and the jar names in
    `docs/configuration.md` and `docs/deployment.md`.
 3. After the merge: `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>"`, push the tag, `gh release create vX.Y.Z`, then `make deploy`.
 

@@ -1,0 +1,9 @@
+# Product apps of one environment share one namespace: product-dev holds TaskManager and future products.
+# Every product repo applies this same object, so it is never deleted by one app's `make undeploy`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: product-dev
+  labels:
+    group: product
+    env: dev
