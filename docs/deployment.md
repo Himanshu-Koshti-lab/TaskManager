@@ -109,3 +109,11 @@ starts fresh, with an empty database from the PGaas in `infra-dev`. Remove the o
 run `kubectl -n taskmanager delete pvc taskmanager-data secret taskmanager-secrets`.
 
 *See also:* [configuration.md](configuration.md) · [database.md](database.md)
+
+## Monitoring
+
+The monitoring stack (monitoring-infrastructure, one instance in `infra-dev`) reads `/actuator/prometheus` on port 8080 in every
+environment: the pod template's `prometheus.io/*` annotations opt in, and each namespace's NetworkPolicy
+`allow-monitoring` lets only that Prometheus in. The endpoint needs no login and holds counters and timings only.
+Logs (stdout) and container CPU/memory are collected without any setting. In Grafana: dashboard *Kubernetes
+apps*, app `taskmanager`.
