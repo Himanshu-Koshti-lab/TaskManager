@@ -1,11 +1,10 @@
-# TaskManager: API + UI on port 8080. Its PostgreSQL database comes from PGaas: pgaas-agent (30-pgaas-agent.yaml)
+# TaskManager: API + UI on port 8080. Its PostgreSQL database comes from PGaas: pgaas-agent (pgaas-agent.yaml)
 # asks for it and writes the connection details to the Secret "taskmanager-db", which the pods read below.
 # Pods wait (CreateContainerConfigError) until that Secret exists, then start on their own.
 apiVersion: v1
 kind: Service
 metadata:
   name: taskmanager
-  namespace: taskmanager
   labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
 spec:
   selector: {app.kubernetes.io/name: taskmanager}
@@ -18,7 +17,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: taskmanager
-  namespace: taskmanager
   labels: {app.kubernetes.io/name: taskmanager, app.kubernetes.io/part-of: taskmanager}
 spec:
   # The database is shared PostgreSQL, so pods can run side by side and update one at a time.

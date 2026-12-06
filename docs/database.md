@@ -2,7 +2,7 @@
 
 In `deploy/`, TaskManager does not run its own database. It gets a PostgreSQL database,
 `taskmanager-dev-host-request-db`, from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) through
-**pgaas-agent**, which runs next to it in the `taskmanager` namespace. Runs on your machine (`run.sh`,
+**pgaas-agent**, which runs next to it in the `product-dev` namespace. Runs on your machine (`run.sh`,
 `run-dev.sh`, `make compose-up`) use the **same database** through a port-forward: see
 [On your machine](#on-your-machine). `TASKMANAGER_DB=h2` switches to a local H2 file for offline work.
 
@@ -16,8 +16,8 @@ flowchart TD
     A["PGaas repo: registry/databases.json lists<br/>taskmanager / dev → taskmanager-pgaas-agent"] --> B["PGaas admin: Registry →<br/>issue token for taskmanager/dev"]
     B --> C["make pgaas-token<br/>(stores it in Secret taskmanager-pgaas-token,<br/>not echoed)"]
     C --> D["make deploy"]
-    D --> E["deploy/30-pgaas-agent.yaml<br/>agent + Role + Service"]
-    D --> F["deploy/20-app.yaml<br/>2 TaskManager pods"]
+    D --> E["deploy/base/pgaas-agent.yaml<br/>agent + Role + Service"]
+    D --> F["deploy/base/app.yaml<br/>2 TaskManager pods"]
     E --> G(["Agent fetches the database<br/>and writes Secret taskmanager-db"])
     F --> H["Pods wait for taskmanager-db"]
     G --> I(["Pods start on PostgreSQL ✓"])
@@ -36,8 +36,8 @@ sequenceDiagram
     participant App as TaskManager pods (×2)
     participant PG as PostgreSQL
 
-    M->>Agent: apply 30-pgaas-agent.yaml
-    M->>App: apply 20-app.yaml
+    M->>Agent: apply base/pgaas-agent.yaml
+    M->>App: apply base/app.yaml
     Note over App: CreateContainerConfigError:<br/>waiting for taskmanager-db
     Agent->>PGaas: POST /api/v1/databases/taskmanager/dev (token)
     PGaas-->>Agent: 202
@@ -53,7 +53,7 @@ sequenceDiagram
 In kind this takes about a second once PGaas is up. If the app pods keep waiting, the agent's log says why:
 
 ```bash
-kubectl -n taskmanager logs deploy/taskmanager-pgaas-agent
+kubectl -n product-dev logs deploy/taskmanager-pgaas-agent
 make status        # shows "database: taskmanager-dev-host-request-db" once delivered
 ```
 
