@@ -26,7 +26,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # prometheus: read by the monitoring stack.
+        include: health,info,prometheus
+  metrics:
+    distribution:
+      # Latency percentiles (p95) in Grafana.
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       show-details: never
