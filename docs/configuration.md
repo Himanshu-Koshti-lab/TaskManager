@@ -37,7 +37,7 @@ In Kubernetes you don't set these yourself: pgaas-agent writes them to the Secre
 ### H2 file (one server, no database server)
 
 ```bash
-java -jar target/taskmanager-1.3.0.jar \
+java -jar target/taskmanager-1.4.0.jar \
   --spring.datasource.url=jdbc:h2:file:/var/lib/taskmanager/tododb \
   --spring.datasource.password='change-me'
 ```

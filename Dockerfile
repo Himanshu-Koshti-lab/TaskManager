@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # TaskManager: one image, the Spring Boot app serving the API and the built React UI on port 8080.
-#   docker build -t taskmanager:1.3.0 .
+#   docker build -t taskmanager:1.4.0 .
 # The H2 database file lives in /data: mount a volume there or the tasks are lost with the container.
 
 # ---- UI: Vite writes into src/main/resources/static ----
