@@ -96,7 +96,7 @@ repo). If the app doesn't start, run `kubectl -n product-dev logs deploy/taskman
 | File | Creates |
 |---|---|
 | `deploy/base/` | What runs in every environment, without a namespace ([Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/), built into `kubectl`) |
-| `deploy/overlays/dev/` | The dev environment: the namespace `product-dev` (labels `group: product`, `env: dev`), and the PGaas address (`infra-dev`) and environment pgaas-agent uses. `kubectl kustomize deploy/overlays/dev` shows the result |
+| `deploy/overlays/<env>/` | `dev`, `qa`, `prod`: the namespace `product-<env>` (labels `group: product`, `env: <env>`), and the PGaas of that environment (`infra-<env>`) for pgaas-agent; one replica in qa. Each overlay's `namespace.yaml` also holds the namespace's shared objects, identical in every repo of the group: the NetworkPolicy `allow-same-environment` (only pods of namespaces with the same `env` label may connect, so dev never reaches qa or prod), a ResourceQuota and container defaults (LimitRange). `make port-forward` serves dev on 8104, qa on 8204, prod on 8304 |
 | `deploy/base/app.yaml` | Service `taskmanager`, and a Deployment with 2 replicas reading the Secret `taskmanager-db` |
 | `deploy/base/pgaas-agent.yaml` | pgaas-agent: its ServiceAccount, a Role that may write only `taskmanager-db`, its Service (the registry address) and Deployment |
 

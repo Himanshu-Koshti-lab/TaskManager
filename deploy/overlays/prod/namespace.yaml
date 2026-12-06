@@ -1,0 +1,52 @@
+# Product apps of one environment share one namespace: product-prod holds TaskManager and future products.
+# Every product repo applies these same objects (namespace, network policy, quota), so one app's `make undeploy`
+# never deletes them. Kept identical in each repo: change them everywhere at once.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: product-prod
+  labels:
+    group: product
+    env: prod
+---
+# Only pods of the same environment (prod: infra-prod and product-prod) may connect to pods here, so prod can never
+# call another environment's apps or databases. kubectl port-forward and probes are not affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-environment
+  namespace: product-prod
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {env: prod}
+---
+# A ceiling for the whole namespace, so one environment cannot starve the others on the shared nodes.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: product-quota
+  namespace: product-prod
+spec:
+  hard:
+    pods: "20"
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.memory: 4Gi
+    persistentvolumeclaims: "5"
+    requests.storage: 5Gi
+---
+# With a quota, every container needs requests and limits: these defaults cover one that sets none.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container-defaults
+  namespace: product-prod
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 10m, memory: 32Mi}
+      default: {memory: 256Mi}
