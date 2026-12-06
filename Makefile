@@ -13,9 +13,14 @@ KIND_CLUSTER ?= learn
 ENV          ?= dev
 NS           := product-$(ENV)
 OVERLAY      := deploy/overlays/$(ENV)
+# Stop early on an environment without an overlay (make deploy ENV=stage).
+ifeq ($(wildcard $(OVERLAY)/kustomization.yaml),)
+$(error No overlay for ENV=$(ENV): see deploy/overlays/)
+endif
 VERSION      := 1.2.0
 IMAGE        := taskmanager:$(VERSION)
-LOCAL_PORT   ?= 8104
+# Local ports per environment: dev 8104, qa 8204, prod 8304.
+LOCAL_PORT   ?= $(if $(filter qa,$(ENV)),8204,$(if $(filter prod,$(ENV)),8304,8104))
 SHELL        := /bin/bash
 
 .PHONY: image kind-load pgaas-token check-token deploy status port-forward compose-up compose-down undeploy
@@ -48,7 +53,7 @@ deploy: kind-load check-token
 	@# Pods wait for the Secret taskmanager-db, which pgaas-agent writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/taskmanager --timeout=300s || \
 	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/taskmanager-pgaas-agent"; exit 1; }
-	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
+	@echo "Now: make port-forward ENV=$(ENV)  ->  http://localhost:$(LOCAL_PORT)"
 
 status:
 	kubectl -n $(NS) get pods,svc -o wide
