@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.example</groupId>
     <artifactId>taskmanager</artifactId>
-    <version>1.4.0</version>
+    <version>2.0.0</version>
     <name>taskmanager</name>
     <description>TaskManager: task tracking with a terminal-style UI</description>
     <url/>

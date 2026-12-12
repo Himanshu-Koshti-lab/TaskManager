@@ -11,7 +11,7 @@ echo ""
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # Check if JAR file exists
-JAR_FILE="target/taskmanager-1.4.0.jar"
+JAR_FILE="target/taskmanager-2.0.0.jar"
 
 if [ ! -f "$JAR_FILE" ]; then
     echo "❌ JAR file not found at $JAR_FILE"
