@@ -91,7 +91,7 @@ and gets its database from the PGaas in `infra-<env>`. `ENV` picks the environme
 | `make undeploy` | Delete TaskManager and its Secrets. The shared namespace and the database in PGaas stay |
 
 `make deploy` needs PGaas running in the same cluster, and the `pgaas-agent` image (`make agent-image` in the PGaas
-repo). If the app doesn't start, run `kubectl -n product-dev logs deploy/taskmanager-pgaas-agent` to see why.
+repo). If the app doesn't start, run `kubectl -n product-dev logs deploy/taskmanager -c pgaas-agent` to see why.
 
 | File | Creates |
 |---|---|
