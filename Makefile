@@ -19,8 +19,8 @@ $(error No overlay for ENV=$(ENV): see deploy/overlays/)
 endif
 VERSION      := 1.4.0
 IMAGE        := taskmanager:$(VERSION)
-# Local ports per environment: dev 8104, qa 8204, prod 8304.
-LOCAL_PORT   ?= $(if $(filter qa,$(ENV)),8204,$(if $(filter prod,$(ENV)),8304,8104))
+# Local port (dev is the only environment).
+LOCAL_PORT   ?= 8104
 SHELL        := /bin/bash
 
 .PHONY: image kind-load pgaas-token check-token deploy status port-forward compose-up compose-down undeploy
