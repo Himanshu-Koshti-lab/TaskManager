@@ -9,6 +9,23 @@ In `deploy/`, TaskManager does not run its own database. It gets a PostgreSQL da
 The full design, for any app, is in PGaas's
 [docs/database-setup.md](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/docs/database-setup.md).
 
+## pgaas-agent as a sidecar
+
+pgaas-agent runs **in TaskManager's pod**, as a native sidecar (an init container with `restartPolicy: Always`), not as a
+Deployment of its own. It starts first; on the very first start TaskManager waits for the Secret `taskmanager-db` that the agent
+writes once PGaas delivers. Every TaskManager pod has its own agent; any of them can receive the delivery, and the
+credentials stay the same when an agent asks again.
+
+- **Only the agent has a Kubernetes token.** The pod runs as the ServiceAccount `taskmanager-pgaas-agent` with
+  `automountServiceAccountToken: false`; the projected volume `agent-sa` (token, CA, namespace) is mounted into the
+  agent container alone.
+- **The registry address did not change.** The Service `taskmanager-pgaas-agent` selects the TaskManager pods and forwards its port
+  8080 to the sidecar's port 9080 (not 8080: the agent shares the pod's network with the app), so
+  `http://taskmanager-pgaas-agent.product-dev.svc.cluster.local:8080` still works.
+- **The Service also routes to pods that are not Ready yet** (`publishNotReadyAddresses`). A pod is Ready only when
+  the app is, and the app needs the Secret first: without this a first install could never receive the delivery.
+- Logs: `kubectl -n product-dev logs deploy/taskmanager -c pgaas-agent`.
+
 ## Setting it up (once)
 
 ```mermaid
@@ -16,8 +33,8 @@ flowchart TD
     A["PGaas repo: registry/databases.json lists<br/>taskmanager / dev → taskmanager-pgaas-agent"] --> B["PGaas admin: Registry →<br/>issue token for taskmanager/dev"]
     B --> C["make pgaas-token<br/>(stores it in Secret taskmanager-pgaas-token,<br/>not echoed)"]
     C --> D["make deploy"]
-    D --> E["deploy/base/pgaas-agent.yaml<br/>agent + Role + Service"]
-    D --> F["deploy/base/app.yaml<br/>2 TaskManager pods"]
+    D --> E["deploy/base/pgaas-agent.yaml<br/>ServiceAccount + Role + Service"]
+    D --> F["deploy/base/app.yaml<br/>TaskManager pods, each with<br/>a pgaas-agent sidecar"]
     E --> G(["Agent fetches the database<br/>and writes Secret taskmanager-db"])
     F --> H["Pods wait for taskmanager-db"]
     G --> I(["Pods start on PostgreSQL ✓"])
@@ -53,7 +70,7 @@ sequenceDiagram
 In kind this takes about a second once PGaas is up. If the app pods keep waiting, the agent's log says why:
 
 ```bash
-kubectl -n product-dev logs deploy/taskmanager-pgaas-agent
+kubectl -n product-dev logs deploy/taskmanager -c pgaas-agent
 make status        # shows "database: taskmanager-dev-host-request-db" once delivered
 ```
 

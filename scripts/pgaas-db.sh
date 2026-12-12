@@ -25,7 +25,7 @@ pgaas_db_env() {
   value=$(kubectl -n "$TASKMANAGER_NS" get secret taskmanager-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)
   if [ -z "$value" ]; then
     _pgaas_fail "no Secret taskmanager-db in the cluster yet. Run 'make deploy' once (it gets the database from PGaas),
-           or check: kubectl -n $TASKMANAGER_NS logs deploy/taskmanager-pgaas-agent.  Offline: TASKMANAGER_DB=h2"
+           or check: kubectl -n $TASKMANAGER_NS logs deploy/taskmanager -c pgaas-agent.  Offline: TASKMANAGER_DB=h2"
     return 1
   fi
   _pgaas_get() { kubectl -n "$TASKMANAGER_NS" get secret taskmanager-db -o jsonpath="{.data.$1}" | base64 -d; }
