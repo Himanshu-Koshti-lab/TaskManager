@@ -10,7 +10,7 @@ Spring Boot serves it at `/`.
 
 ```bash
 ./mvnw clean package                 # or add -DskipTests
-java -jar target/taskmanager-1.4.0.jar
+java -jar target/taskmanager-2.0.0.jar
 ```
 
 With no `SPRING_DATASOURCE_*` set, the jar uses an H2 file ([configuration](configuration.md#database)).
@@ -28,7 +28,7 @@ User=taskmanager
 WorkingDirectory=/opt/taskmanager
 # SPRING_DATASOURCE_URL, _USERNAME, _PASSWORD and _DRIVER_CLASS_NAME for PostgreSQL (readable only by root)
 EnvironmentFile=/etc/taskmanager/database.env
-ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-1.4.0.jar
+ExecStart=/usr/bin/java -jar /opt/taskmanager/taskmanager-2.0.0.jar
 Restart=on-failure
 
 [Install]
@@ -56,7 +56,7 @@ The `Dockerfile` builds the UI and the jar into one image that serves both on po
 `SPRING_DATASOURCE_*` variables are set, and otherwise an H2 file at `/data/tododb`.
 
 ```bash
-docker build -t taskmanager:1.4.0 .
+docker build -t taskmanager:2.0.0 .
 make compose-up                  # → http://localhost:8080 on TaskManager's PGaas database (host network, port-forward)
 make compose-down                # stop it, and the port-forward if compose-up started it
 docker compose up -d --build     # without PGaas settings: H2 file in the taskmanager-data volume
