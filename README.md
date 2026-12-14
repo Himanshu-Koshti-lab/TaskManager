@@ -15,6 +15,8 @@ jar, so one executable jar serves both the UI and the REST API on one port.
 |---|---|
 | ![Mobile layout](docs/screenshots/mobile.png) | ![Delete confirmation modal](docs/screenshots/delete-modal.png) |
 
+See all 4 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+
 ## Run it
 
 ### On your machine
